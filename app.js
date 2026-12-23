@@ -248,7 +248,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       $("btnImgQuality").setAttribute("aria-selected", !isFast ? "true" : "false");
       $("btnImgFast").classList.toggle("active", isFast);
       $("btnImgFast").setAttribute("aria-selected", isFast ? "true" : "false");
-      $("imageModelHint").textContent = isFast ? "Z-Image-Turbo · 8 steps (~22 s)" : "Qwen-Image-2.1 Turbo · 8 steps";
+      $("imageModelHint").textContent = isFast ? "Z-Image-Turbo · 8 steps (~22 s)" : "FLUX.2-klein-4B Uncensored · 4 steps (~19 s)";
     }
   }
 
@@ -711,7 +711,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           ? "Iniciando Texto."
           : mode === "image_fast"
             ? "Iniciando Z-Image-Turbo (~22 s)."
-            : "Iniciando Qwen-Image-2.1 Turbo."
+            : "Iniciando FLUX.2-klein-4B (edição)."
       );
       poll();
     } catch (e) {
@@ -757,7 +757,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           ? `Online via ${activeRouteLabel}  |  VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB  |  ${g.temp_c} °C`
           : `Online via ${activeRouteLabel}  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
       } else {
-        const label = mode === "none" ? "Nenhum modelo ativo" : mode === "text" ? "Texto ativo" : mode === "image_fast" ? "Edição rápida" : "Imagem ativa";
+        const label = mode === "none" ? "Nenhum modelo ativo" : mode === "text" ? "Texto ativo" : mode === "image_fast" ? "Imagem rápida" : "Edição ativa";
         $("stats").textContent = label;
         $("hubStatusLine").textContent = `Conectado  |  ${label}`;
       }
