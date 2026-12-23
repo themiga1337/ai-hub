@@ -633,14 +633,15 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   function viewUrl(mode) {
     if (!hubCfg?.hub_token) return "";
     const tok = encodeURIComponent(hubCfg.hub_token);
+    const isImg = mode === "image" || mode === "image_fast";
     if (activeRouteLabel === "Cloudflare HTTPS") {
-      const target = mode === "image" ? hubCfg.image_url : hubCfg.text_url;
+      const target = isImg ? hubCfg.image_url : hubCfg.text_url;
       if (target) return `${target.replace(/\/+$/, "")}/?token=${tok}`;
     }
     if (activeBase && userTier === "admin") {
       try {
         const u = new URL(activeBase);
-        const port = mode === "image" ? 8789 : 8788;
+        const port = isImg ? 8789 : 8788;
         return `${u.protocol}//${u.hostname}:${port}/?token=${tok}`;
       } catch {}
     }
@@ -650,10 +651,13 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   function setModeTabs(mode) {
     const isText = mode === "text";
     const isImg = mode === "image";
+    const isFast = mode === "image_fast";
     $("btnText").classList.toggle("active", isText);
     $("btnText").setAttribute("aria-selected", isText ? "true" : "false");
     $("btnImage").classList.toggle("active", isImg);
     $("btnImage").setAttribute("aria-selected", isImg ? "true" : "false");
+    $("btnImageFast").classList.toggle("active", isFast);
+    $("btnImageFast").setAttribute("aria-selected", isFast ? "true" : "false");
   }
 
   function updateFrame(mode, force = false) {
@@ -672,7 +676,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     try {
       await api("/api/ai/start", { method: "POST", body: { mode } });
       updateFrame(mode, true);
-      toast(mode === "text" ? "Iniciando Texto." : "Iniciando Imagem.");
+      toast(mode === "text" ? "Iniciando Texto." : mode === "image_fast" ? "Iniciando edição rápida (4 steps)." : "Iniciando Imagem (8 steps).");
       poll();
     } catch (e) {
       toast(e.message);
@@ -695,7 +699,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       }
       $("dot").className = "status-dot " + (s.ai.status === "loading" ? "load" : "ok");
       $("dot").title = s.ai.status === "loading" ? "Carregando modelo" : "Online";
-      if (s.ai.mode === "text" || s.ai.mode === "image") setModeTabs(s.ai.mode);
+      if (s.ai.mode === "text" || s.ai.mode === "image" || s.ai.mode === "image_fast") setModeTabs(s.ai.mode);
 
       const g = s.gpu;
       if (userTier === "admin") {
@@ -703,7 +707,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  RAM ${s.ram.used_gb.toFixed(1)} GB`
           : `RAM ${s.ram.used_gb.toFixed(1)} GB`;
       } else {
-        $("stats").textContent = s.ai.mode === "none" ? "Pronto" : s.ai.mode === "text" ? "Texto ativo" : "Imagem ativa";
+        $("stats").textContent = s.ai.mode === "none" ? "Pronto" : s.ai.mode === "text" ? "Texto ativo" : s.ai.mode === "image_fast" ? "Edição rápida" : "Imagem ativa";
       }
 
       $("metricVram").textContent = g ? `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB` : "--";
@@ -864,6 +868,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   // ---------------- EVENTS ----------------
   $("btnText").onclick = () => switchMode("text");
   $("btnImage").onclick = () => switchMode("image");
+  $("btnImageFast").onclick = () => switchMode("image_fast");
   $("btnStopAi").onclick = async () => {
     try {
       await api("/api/ai/stop", { method: "POST" });
