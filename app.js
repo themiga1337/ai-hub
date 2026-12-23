@@ -3,7 +3,7 @@
   // No PC token, guest token, private IP, wake topic, or service_role key belongs in this repository.
   const SUPABASE_URL = "https://yyftidayvdiluxezjtlm.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_R6aEYRdZ8VKZ1z7S_mv4wg_wcXvdJXb";
-  const ADMIN_EMAIL = "themiga.0011@gmail.com";
+  const ADMIN_EMAIL = "themiga0011@gmail.com";
 
   const TIER_SQL = `-- Execute UMA VEZ no SQL Editor do Supabase (projeto ai-hub-auth).
 create table if not exists public.access_requests (
