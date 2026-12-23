@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D1117" />
+  <meta name="description" content="Acesso remoto privado às suas IAs locais de texto e imagem." />
+  <title>PC AI Hub</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <main id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <img src="./icon.svg" alt="AI Hub" class="brand-icon" />
+        <div>
+          <h1>PC AI Hub</h1>
+          <p>Suas IAs locais em qualquer navegador</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tabLogin" class="auth-tab active" type="button">Entrar</button>
+        <button id="tabSignup" class="auth-tab" type="button">Criar conta</button>
+      </div>
+
+      <form id="authForm" class="auth-form" autocomplete="on">
+        <label class="field">
+          <span>E-mail</span>
+          <input id="authEmail" type="email" inputmode="email" placeholder="voce@exemplo.com" required autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>Senha</span>
+          <input id="authPassword" type="password" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="current-password" />
+        </label>
+        <button id="authSubmit" class="primary-btn" type="submit">Entrar</button>
+        <button id="btnForgot" class="link-btn" type="button">Esqueci minha senha</button>
+      </form>
+
+      <div id="authMsg" class="banner hidden"></div>
+
+      <div class="privacy-note">
+        <strong>Privacidade:</strong> suas conversas, prompts e imagens ficam apenas no seu PC. O Supabase guarda só seu login e os links criptografados de acesso.
+      </div>
+    </div>
+  </main>
+
+  <!-- APP VIEW -->
+  <div id="appView" class="shell hidden">
+    <header class="bar">
+      <div class="group left-group">
+        <span id="dot" class="dot" title="Offline"></span>
+        <button id="btnText" class="tab-btn" type="button">Texto</button>
+        <button id="btnImage" class="tab-btn" type="button">Imagem</button>
+        <button id="btnStopAi" class="tab-btn stop" type="button" title="Parar IA">Parar</button>
+        <button id="btnPersona" class="pill-btn" type="button" title="Trocar persona">Persona</button>
+      </div>
+      <div class="group right-group">
+        <span id="stats" class="stats">--</span>
+        <button id="btnRefreshFrame" class="pill-btn icon-only" type="button" title="Recarregar interface">↻</button>
+        <button id="btnScreen" class="pill-btn red" type="button" title="Apagar tela do PC">Tela</button>
+        <button id="btnPanel" class="pill-btn" type="button">PC</button>
+      </div>
+    </header>
+
+    <main id="stage" class="frame-wrap">
+      <!-- Empty / Offline / Onboarding overlay -->
+      <section id="statusCard" class="status-overlay hidden">
+        <div class="status-box">
+          <div id="statusIcon" class="status-badge">PC</div>
+          <h2 id="statusTitle">Conectando ao seu PC...</h2>
+          <p id="statusDesc">Buscando os links seguros na sua conta.</p>
+          <div id="statusActions" class="status-actions"></div>
+        </div>
+      </section>
+      <iframe id="aiFrame" title="Interface da IA" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>
+    </main>
+  </div>
+
+  <!-- PERSONA DRAWER -->
+  <div id="personaDrawer" class="drawer hidden" aria-hidden="true">
+    <div class="drawer-card">
+      <div class="drawer-head">
+        <strong>Persona (sempre em Português)</strong>
+        <button id="btnClosePersona" class="pill-btn" type="button">Fechar</button>
+      </div>
+      <p class="muted-small">Trocar a persona aplica na hora nas próximas mensagens (e reinicia o chat se estiver aberto).</p>
+      <div id="personaList" class="persona-list"></div>
+      <div class="divider"></div>
+      <div class="drawer-head">
+        <strong style="font-size:13px">Editar ou criar persona</strong>
+        <button id="btnNewPersona" class="pill-btn" type="button">+ Nova</button>
+      </div>
+      <label class="field">
+        <span>Identificador (sem espaços)</span>
+        <input id="personaIdInput" type="text" placeholder="ex: narrativa_dark" />
+      </label>
+      <label class="field">
+        <span>Instruções do sistema</span>
+        <textarea id="personaContentInput" rows="7" placeholder="Descreva o estilo de resposta em português brasileiro..."></textarea>
+      </label>
+      <div class="grid2">
+        <button id="btnSavePersona" class="primary-btn" type="button">Salvar e ativar</button>
+        <button id="btnDeletePersona" class="pill-btn red" type="button">Excluir persona</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PC & ACCOUNT DRAWER -->
+  <div id="drawer" class="drawer hidden" aria-hidden="true">
+    <div class="drawer-card">
+      <div class="drawer-head">
+        <div>
+          <strong>Controle do PC</strong>
+          <div id="routeBadge" class="route-badge">Desconectado</div>
+        </div>
+        <button id="btnCloseDrawer" class="pill-btn" type="button">Fechar</button>
+      </div>
+
+      <div id="detailStats" class="detail-stats">--</div>
+
+      <div class="grid2">
+        <button id="actScreenOff" class="act red" type="button">Apagar Tela<small>Tipo desligar a TV</small></button>
+        <button id="actPrivacy" class="act red" type="button">Privacidade Total<small>Bloqueia + apaga tela</small></button>
+        <button id="actScreenOn" class="act green" type="button">Acender Tela<small>Religa o monitor</small></button>
+        <button id="actLock" class="act amber" type="button">Bloquear PC<small>Tela de senha</small></button>
+      </div>
+
+      <button id="actCleanAll" class="act-wide red" type="button">Fechar apps pesados e liberar RAM</button>
+      <div id="cleanMsg" class="banner ok hidden"></div>
+
+      <div class="drawer-head" style="margin-top:14px">
+        <strong style="font-size:13px;color:#9CA3AF">Apps abertos</strong>
+        <button id="btnRefreshApps" class="pill-btn" type="button">Atualizar</button>
+      </div>
+      <div id="appsBox" class="apps-box"></div>
+
+      <div class="divider"></div>
+      <strong style="font-size:13px;color:#9CA3AF;display:block;margin-bottom:8px">Abrir em nova aba (útil no Safari/iOS)</strong>
+      <div class="grid2">
+        <button id="openTextTab" class="pill-btn" type="button">Abrir Texto</button>
+        <button id="openImgTab" class="pill-btn" type="button">Abrir Imagem</button>
+      </div>
+      <div class="grid2">
+        <button id="openLanBtn" class="pill-btn" type="button">Via LAN (Wi-Fi)</button>
+        <button id="openTsBtn" class="pill-btn" type="button">Via Tailscale</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="drawer-head">
+        <strong style="font-size:13px;color:#9CA3AF">Conexão &amp; Conta</strong>
+        <button id="btnWakePc" class="pill-btn" type="button">Acordar PC</button>
+      </div>
+      <div id="accountEmail" class="muted-small" style="margin-bottom:8px">--</div>
+
+      <details class="config-details">
+        <summary>Configuração manual / Vincular PC</summary>
+        <div class="details-body">
+          <p class="muted-small">Para sincronização automática, rode <code>vincular-supabase.bat</code> na pasta do PC. Ou preencha abaixo:</p>
+          <label class="field"><span>Hub HTTPS (Cloudflare)</span><input id="cfgHubUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
+          <label class="field"><span>Texto HTTPS</span><input id="cfgTextUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
+          <label class="field"><span>Imagem HTTPS</span><input id="cfgImageUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
+          <label class="field"><span>Token do Hub</span><input id="cfgToken" type="password" placeholder="Token privado do hub_config.json" /></label>
+          <label class="field"><span>URL LAN (opcional)</span><input id="cfgLanUrl" type="url" placeholder="http://192.168.x.x:8787" /></label>
+          <label class="field"><span>URL Tailscale (opcional)</span><input id="cfgTsUrl" type="url" placeholder="http://100.x.x.x:8787" /></label>
+          <label class="field"><span>Wake URL (opcional)</span><input id="cfgWakeUrl" type="url" placeholder="https://ntfy.sh/..." /></label>
+          <button id="btnSaveCfg" class="primary-btn" type="button">Salvar na minha conta</button>
+        </div>
+      </details>
+
+      <details id="friendsSection" class="config-details">
+        <summary>Amigos autorizados (e-mail)</summary>
+        <div class="details-body">
+          <p class="muted-small">Adicione o e-mail de amigos que podem acessar seu PC pelo site após criar conta:</p>
+          <div class="inline-form">
+            <input id="friendEmailInput" type="email" placeholder="amigo@exemplo.com" />
+            <button id="btnAddFriend" class="pill-btn" type="button">Adicionar</button>
+          </div>
+          <div id="friendsList" class="apps-box" style="margin-top:8px"></div>
+          <button id="btnCopyFriendSql" class="link-btn" type="button" style="text-align:left;margin-top:8px">Copiar SQL para liberar leitura aos amigos no Supabase</button>
+        </div>
+      </details>
+
+      <div class="security-box">
+        <strong>Sobre a criptografia:</strong>
+        <ul>
+          <li><b>Cloudflare HTTPS:</b> funciona em qualquer lugar sem VPN e protege contra Wi-Fi/provedor; a Cloudflare termina o TLS na borda dela.</li>
+          <li><b>Tailscale:</b> criptografia ponto a ponta direta (P2P) sem intermediários lerem os pacotes.</li>
+        </ul>
+      </div>
+
+      <button id="btnLogout" class="act-wide ghost" type="button" style="margin-top:12px">Sair da conta</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
