@@ -778,10 +778,6 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     catch (e) { toast(e.message); }
   };
   $("btnRefreshFrame").onclick = () => updateFrame(activeMode, true);
-  $("btnScreen").onclick = async () => {
-    try { await api("/api/pc/screen/off", { method: "POST" }); toast("Tela apagada!"); }
-    catch (e) { toast(e.message); }
-  };
 
   $("btnPersona").onclick = () => {
     selectedPersonaId = "";
@@ -827,10 +823,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   $("btnCloseDrawer").onclick = () => $("drawer").classList.add("hidden");
   $("drawer").onclick = (e) => { if (e.target === $("drawer")) $("drawer").classList.add("hidden"); };
 
-  $("actScreenOff").onclick = async () => { try { await api("/api/pc/screen/off", { method: "POST" }); toast("Tela apagada!"); } catch (e) { toast(e.message); } };
-  $("actScreenOn").onclick = async () => { try { await api("/api/pc/screen/on", { method: "POST" }); toast("Tela acesa!"); } catch (e) { toast(e.message); } };
   $("actLock").onclick = async () => { try { await api("/api/pc/lock", { method: "POST" }); toast("PC bloqueado!"); } catch (e) { toast(e.message); } };
-  $("actPrivacy").onclick = async () => { try { await api("/api/pc/privacy", { method: "POST" }); toast("Bloqueado + tela apagada!"); } catch (e) { toast(e.message); } };
   $("btnRefreshApps").onclick = loadApps;
   $("btnRefreshUsers").onclick = loadUsers;
   $("actCleanAll").onclick = async () => {
