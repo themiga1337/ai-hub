@@ -3,29 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#12161C" />
+  <meta name="theme-color" content="#111114" />
   <meta name="description" content="Acesso às suas IAs locais de texto e imagem pelo navegador." />
   <title>AI Hub</title>
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261223b" />
+  <link rel="stylesheet" href="./styles.css?v=20261223c" />
 </head>
 <body>
   <!-- AUTH VIEW -->
   <main id="authView" class="auth-wrap">
     <div class="auth-card">
       <div class="brand">
-        <img src="./icon.svg" alt="AI Hub" class="brand-icon" />
+        <img src="./logo.png" alt="AI Hub" class="brand-logo" />
         <div>
           <h1>AI Hub</h1>
           <p>Acesso às suas IAs no navegador</p>
         </div>
       </div>
 
-      <div class="seg-tabs auth-tabs" role="tablist" aria-label="Autenticação">
+      <div class="seg-tabs" role="tablist" aria-label="Autenticação">
         <button id="tabLogin" class="seg-tab active" type="button" role="tab" aria-selected="true">Entrar</button>
         <button id="tabSignup" class="seg-tab" type="button" role="tab" aria-selected="false">Criar conta</button>
       </div>
@@ -55,29 +56,26 @@
   <div id="appView" class="shell hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <div class="brand-mini">
-          <span id="dot" class="status-dot" title="Desconectado"></span>
+        <button id="btnHome" class="brand-mini" type="button" title="Voltar ao Hub central">
+          <img src="./logo.png" alt="" class="nav-logo" />
           <span class="brand-name">AI Hub</span>
-        </div>
+          <span id="dot" class="status-dot" title="Desconectado"></span>
+        </button>
 
         <nav class="mode-switch" role="tablist" aria-label="Modo da IA">
-          <button id="btnText" class="mode-btn" type="button" role="tab" aria-selected="true" title="Qwen3.5-9B (Texto)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <button id="btnText" class="mode-btn" type="button" role="tab" aria-selected="false" title="Qwen3.5-9B (Texto)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span>Texto</span>
           </button>
-          <button id="btnImage" class="mode-btn" type="button" role="tab" aria-selected="false" title="Qwen-Image-2.1 Turbo (8 steps)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <button id="btnImage" class="mode-btn" type="button" role="tab" aria-selected="false" title="Geração e edição de imagem">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
             <span>Imagem</span>
-          </button>
-          <button id="btnImageFast" class="mode-btn" type="button" role="tab" aria-selected="false" title="Qwen-Image-2.1 Lightning (4 steps — edição rápida)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            <span>Rápida</span>
           </button>
         </nav>
 
-        <button id="btnStopAi" class="nav-btn danger-hover admin-only" type="button" title="Parar modelo ativo">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-          <span>Parar</span>
+        <button id="btnStopAi" class="nav-btn danger-hover admin-only hidden" type="button" title="Parar modelo ativo">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          <span class="hide-xs">Parar</span>
         </button>
       </div>
 
@@ -91,18 +89,91 @@
         </button>
 
         <button id="btnRefreshFrame" class="nav-btn icon-only" type="button" title="Recarregar interface" aria-label="Recarregar interface">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
         </button>
 
         <button id="btnPanel" class="nav-btn menu-trigger" type="button" aria-haspopup="dialog" aria-controls="drawer">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
           <span>Menu</span>
           <span id="pendingNavBadge" class="count-badge hidden">0</span>
         </button>
       </div>
     </header>
 
+    <!-- IMAGE SUB-BAR (visible inside Imagem tab) -->
+    <div id="imageSubbar" class="subbar hidden" role="region" aria-label="Perfil do modelo de imagem">
+      <div class="subbar-inner">
+        <div class="sub-switch" role="tablist" aria-label="Velocidade da imagem">
+          <button id="btnImgQuality" class="sub-btn active" type="button" role="tab" aria-selected="true">
+            <span>Qualidade</span>
+            <small>8 steps</small>
+          </button>
+          <button id="btnImgFast" class="sub-btn" type="button" role="tab" aria-selected="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Rápida</span>
+            <small>4 steps</small>
+          </button>
+        </div>
+        <span id="imageModelHint" class="sub-hint">Qwen-Image-2.1 Turbo</span>
+      </div>
+    </div>
+
     <main id="stage" class="frame-wrap">
+      <!-- CENTRAL HUB (shown when no model is running) -->
+      <section id="hubHome" class="hub-home hidden" aria-label="Hub central">
+        <div class="hub-inner">
+          <div class="hub-hero">
+            <img src="./logo.png" alt="AI Hub" class="hub-logo" />
+            <h1>AI Hub</h1>
+            <p>Nenhum modelo ativo agora. Escolha um para iniciar.</p>
+          </div>
+
+          <div class="hub-grid">
+            <button id="hubStartText" class="hub-card" type="button">
+              <div class="hub-card-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </div>
+              <div class="hub-card-body">
+                <strong>Texto</strong>
+                <span class="hub-model">Qwen3.5-9B</span>
+                <p>Conversa, raciocínio e código com janela de 64K tokens e Lookahead.</p>
+              </div>
+              <span class="hub-cta">Iniciar</span>
+            </button>
+
+            <button id="hubStartImage" class="hub-card" type="button">
+              <div class="hub-card-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+              </div>
+              <div class="hub-card-body">
+                <strong>Imagem</strong>
+                <span class="hub-model">Qwen-Image-2.1 Turbo</span>
+                <p>8 steps para criação e edição detalhada com imagem de referência.</p>
+              </div>
+              <span class="hub-cta">Iniciar</span>
+            </button>
+
+            <button id="hubStartFast" class="hub-card" type="button">
+              <div class="hub-card-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </div>
+              <div class="hub-card-body">
+                <strong>Edição rápida</strong>
+                <span class="hub-model">Qwen-Image-2.1 Lightning</span>
+                <p>4 steps para editar e testar ideias na metade do tempo.</p>
+              </div>
+              <span class="hub-cta">Iniciar</span>
+            </button>
+          </div>
+
+          <div class="hub-footer">
+            <span id="hubStatusLine" class="hub-status-line">PC online</span>
+            <button id="hubOpenMenu" class="ghost-btn admin-only" type="button">Abrir painel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY (offline / pending / loading) -->
       <section id="statusCard" class="status-overlay hidden" aria-live="polite">
         <div class="status-box">
           <div id="statusIcon" class="status-icon" aria-hidden="true"></div>
@@ -111,6 +182,7 @@
           <div id="statusActions" class="status-actions"></div>
         </div>
       </section>
+
       <iframe id="aiFrame" title="Interface da IA" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>
     </main>
   </div>
@@ -178,9 +250,8 @@
       </div>
 
       <div class="modal-body">
-        <!-- TAB: COMPUTADOR (ADMIN) -->
         <section id="panelPc" class="tab-panel active admin-only" role="tabpanel" aria-labelledby="mtabPc">
-          <div class="metric-strip" id="metricStrip">
+          <div class="metric-strip">
             <div class="metric">
               <span class="metric-label">VRAM</span>
               <span class="metric-value" id="metricVram">--</span>
@@ -219,7 +290,6 @@
           <div id="appsBox" class="row-list"></div>
         </section>
 
-        <!-- TAB: USUÁRIOS (ADMIN) -->
         <section id="panelUsers" class="tab-panel hidden admin-only" role="tabpanel" aria-labelledby="mtabUsers">
           <p class="helper-text">Novas contas ficam pendentes até você aprovar aqui. Quem é aprovado usa Texto e Imagem, sem acesso ao controle do PC.</p>
           <div class="section-bar">
@@ -232,7 +302,6 @@
           <button id="btnCopyFriendSql" class="ghost-btn full-w" type="button">Copiar SQL das 3 etapas (Supabase)</button>
         </section>
 
-        <!-- TAB: CONEXÃO -->
         <section id="panelConn" class="tab-panel hidden" role="tabpanel" aria-labelledby="mtabConn">
           <div class="section-bar first">
             <h3>Acesso direto</h3>
@@ -266,7 +335,6 @@
           </details>
         </section>
 
-        <!-- TAB: CONTA -->
         <section id="panelAccount" class="tab-panel hidden" role="tabpanel" aria-labelledby="mtabAccount">
           <div class="account-box">
             <span class="metric-label">Sessão atual</span>
@@ -288,6 +356,6 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=20261223b"></script>
+  <script src="./app.js?v=20261223c"></script>
 </body>
 </html>
