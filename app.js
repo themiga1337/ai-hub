@@ -648,7 +648,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           if (!p.active) {
             try {
               const r = await api("/api/prompts/select", { method: "POST", body: { id: p.id, restart: true } });
-              toast(r.restarted ? `Persona '${p.label}' ativada (reiniciando chat)...` : `Persona '${p.label}' ativada!`);
+              toast(r.restarted ? `Preset '${p.label}' ativado (reiniciando chat)...` : `Preset '${p.label}' ativado!`);
               loadPersonas();
             } catch (e) { toast(e.message); }
           }
@@ -794,10 +794,11 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   $("btnSavePersona").onclick = async () => {
     const id = $("personaIdInput").value.trim();
     const content = $("personaContentInput").value.trim();
-    if (!id || !content) { toast("Preencha identificador e instruções."); return; }
+    if (!id) { toast("Preencha o identificador."); return; }
+    if (id.toLowerCase() !== "nenhum" && !content) { toast("Preencha as instruções (ou use o preset 'nenhum')."); return; }
     try {
       await api("/api/prompts/save", { method: "POST", body: { id, content, activate: true } });
-      toast("Persona salva e ativada!");
+      toast("Preset salvo e ativado!");
       selectedPersonaId = id;
       loadPersonas();
     } catch (e) { toast(e.message); }
@@ -807,7 +808,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     if (!id) return;
     try {
       await api(`/api/prompts/${encodeURIComponent(id)}`, { method: "DELETE" });
-      toast("Persona removida.");
+      toast("Preset removido.");
       selectedPersonaId = "";
       loadPersonas();
     } catch (e) { toast(e.message); }
