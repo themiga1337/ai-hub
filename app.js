@@ -138,6 +138,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let userViewingHub = false;    // user clicked AI Hub logo to view central hub
   let pollTimer = null;
   let wakeTimer = null;
+  let offlineRetryTimer = null;
+  let offlineRetryBusy = false;
   let pollFailCount = 0;
   let loadedPrompts = [];
   let selectedPersonaId = "";
@@ -336,6 +338,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   async function doLogout() {
     clearInterval(pollTimer);
     clearInterval(wakeTimer);
+    stopOfflineRetry();
     await sb.auth.signOut();
     currentUser = null;
     hubCfg = null;
@@ -449,6 +452,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     try {
       const r = await fetch(url.replace(/\/+$/, "") + "/api/status", {
         headers: { "X-Hub-Token": token },
+        cache: "no-store",
         signal: ctl.signal,
       });
       return r.ok;
@@ -459,8 +463,67 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     }
   }
 
+  function stopOfflineRetry() {
+    clearInterval(offlineRetryTimer);
+    offlineRetryTimer = null;
+    offlineRetryBusy = false;
+  }
+
+  function startOfflineRetry() {
+    if (offlineRetryTimer || !currentUser || userTier === "pending" || userTier === "blocked") return;
+    offlineRetryTimer = setInterval(async () => {
+      if (activeBase || offlineRetryBusy || !currentUser || userTier === "pending" || userTier === "blocked") {
+        if (activeBase) stopOfflineRetry();
+        return;
+      }
+      offlineRetryBusy = true;
+      try {
+        let fresh = null;
+        if (userTier === "admin") fresh = await loadAdminConfig();
+        else fresh = (await resolveGuestTierAndConfig()).cfg;
+        if (fresh) {
+          hubCfg = fresh;
+          if (userTier === "admin") fillConfigForm(hubCfg);
+          const candidates = [
+            { url: (fresh.hub_url || "").trim(), label: "Cloudflare HTTPS" },
+            ...(userTier === "admin"
+              ? [
+                  { url: (fresh.tailscale_url || "").trim(), label: "Tailscale" },
+                  { url: (fresh.lan_url || "").trim(), label: "Wi-Fi (LAN)" },
+                ]
+              : []),
+          ].filter((c) => c.url);
+          for (const c of candidates) {
+            if (await probeCandidate(c.url, fresh.hub_token, 4000)) {
+              stopOfflineRetry();
+              clearInterval(wakeTimer);
+              activeBase = c.url.replace(/\/+$/, "");
+              activeRouteLabel = c.label;
+              setRouteStatus("Conectado via " + c.label, true);
+              hideOverlay();
+              await poll();
+              if (activeMode === "none" || userViewingHub) showHubHome();
+              else {
+                hideHubHome();
+                updateFrame(activeMode, true);
+              }
+              startPolling();
+              if (userTier === "admin") loadUsers();
+              toast("PC reconectado automaticamente.");
+              return;
+            }
+          }
+        }
+      } catch {}
+      finally {
+        offlineRetryBusy = false;
+      }
+    }, 12000);
+  }
+
   async function connectToPc(autoWake = false) {
     if (userTier === "pending" || userTier === "blocked") {
+      stopOfflineRetry();
       activeBase = "";
       $("aiFrame").src = "about:blank";
       const isBlocked = userTier === "blocked";
@@ -525,6 +588,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
     for (const c of candidates) {
       if (await probeCandidate(c.url, hubCfg.hub_token)) {
+        stopOfflineRetry();
         activeBase = c.url.replace(/\/+$/, "");
         activeRouteLabel = c.label;
         setRouteStatus("Conectado via " + c.label, true);
@@ -563,11 +627,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       "power",
       "PC offline",
       hubCfg.wake_url
-        ? "O PC não respondeu. Clique em Acordar PC para ligar o servidor e esperar o novo link."
-        : "O PC está desligado no momento.",
+        ? "Tentando reconectar automaticamente a cada 12 s. Se o PC estiver desligado, clique em Acordar PC."
+        : "O PC está desligado ou iniciando o túnel. Reconectando automaticamente a cada 12 s.",
       actions
     );
 
+    startOfflineRetry();
     if (autoWake && hubCfg.wake_url) triggerWakeAndWait();
   }
 
@@ -1110,4 +1175,17 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     const { data } = await sb.auth.getSession();
     if (data?.session?.user) await onSignedIn(data.session.user);
   })();
+
+  // Auto-reconnect immediately when user returns to the tab or regains network.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && currentUser && userTier !== "pending" && userTier !== "blocked") {
+      if (!activeBase) refreshConfigAndConnect(false);
+      else poll();
+    }
+  });
+  window.addEventListener("online", () => {
+    if (currentUser && userTier !== "pending" && userTier !== "blocked" && !activeBase) {
+      refreshConfigAndConnect(false);
+    }
+  });
 })();
