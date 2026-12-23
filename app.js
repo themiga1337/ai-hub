@@ -247,7 +247,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       $("btnImgQuality").setAttribute("aria-selected", !isFast ? "true" : "false");
       $("btnImgFast").classList.toggle("active", isFast);
       $("btnImgFast").setAttribute("aria-selected", isFast ? "true" : "false");
-      $("imageModelHint").textContent = isFast ? "Qwen-Image-2.1 Lightning" : "Qwen-Image-2.1 Turbo";
+      $("imageModelHint").textContent = isFast ? "RealVisXL V5.0 Lightning · 8 steps" : "Qwen-Image-2.1 Turbo · 8 steps";
     }
   }
 
@@ -709,8 +709,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         mode === "text"
           ? "Iniciando Texto."
           : mode === "image_fast"
-            ? "Iniciando edição rápida (4 steps)."
-            : "Iniciando Imagem (8 steps)."
+            ? "Iniciando RealVisXL Lightning (~12 s)."
+            : "Iniciando Qwen-Image-2.1 Turbo."
       );
       poll();
     } catch (e) {
