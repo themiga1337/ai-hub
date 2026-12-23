@@ -137,6 +137,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let lastImageMode = "image";   // remembers last profile inside Imagem tab
   let userViewingHub = false;    // user clicked AI Hub logo to view central hub
   let pollTimer = null;
+  let pollBusy = false;
   let wakeTimer = null;
   let offlineRetryTimer = null;
   let offlineRetryBusy = false;
@@ -444,9 +445,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     $("cfgWakeUrl").value = cfg?.wake_url || "";
   }
 
-  async function probeCandidate(url, token, timeoutMs = 4500) {
-    if (!url || !token) return false;
-    if (window.location.protocol === "https:" && url.startsWith("http://")) return false;
+  async function probeCandidate(url, token, timeoutMs = 15000) {
+    if (!url || !token) return null;
+    if (window.location.protocol === "https:" && url.startsWith("http://")) return null;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
@@ -455,9 +456,10 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         cache: "no-store",
         signal: ctl.signal,
       });
-      return r.ok;
+      if (!r.ok) return null;
+      return await r.json().catch(() => ({}));
     } catch {
-      return false;
+      return null;
     } finally {
       clearTimeout(timer);
     }
@@ -485,7 +487,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           hubCfg = fresh;
           if (userTier === "admin") fillConfigForm(hubCfg);
           const candidates = [
-            { url: (fresh.hub_url || "").trim(), label: "Cloudflare HTTPS" },
+            { url: (fresh.hub_url || "").trim(), label: "HTTPS" },
             ...(userTier === "admin"
               ? [
                   { url: (fresh.tailscale_url || "").trim(), label: "Tailscale" },
@@ -494,14 +496,15 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
               : []),
           ].filter((c) => c.url);
           for (const c of candidates) {
-            if (await probeCandidate(c.url, fresh.hub_token, 4000)) {
+            const status = await probeCandidate(c.url, fresh.hub_token, 15000);
+            if (status) {
               stopOfflineRetry();
               clearInterval(wakeTimer);
               activeBase = c.url.replace(/\/+$/, "");
               activeRouteLabel = c.label;
               setRouteStatus("Conectado via " + c.label, true);
               hideOverlay();
-              await poll();
+              applyStatus(status);
               if (activeMode === "none" || userViewingHub) showHubHome();
               else {
                 hideHubHome();
@@ -518,7 +521,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       finally {
         offlineRetryBusy = false;
       }
-    }, 12000);
+    }, 15000);
   }
 
   async function connectToPc(autoWake = false) {
@@ -575,7 +578,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     }
 
     const candidates = [
-      { url: (hubCfg.hub_url || "").trim(), label: "Cloudflare HTTPS" },
+      { url: (hubCfg.hub_url || "").trim(), label: "HTTPS" },
       ...(userTier === "admin"
         ? [
             { url: (hubCfg.tailscale_url || "").trim(), label: "Tailscale" },
@@ -587,13 +590,14 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     showOverlay("loader", "Conectando ao PC", "Testando os endereços salvos.");
 
     for (const c of candidates) {
-      if (await probeCandidate(c.url, hubCfg.hub_token)) {
+      const status = await probeCandidate(c.url, hubCfg.hub_token, 15000);
+      if (status) {
         stopOfflineRetry();
         activeBase = c.url.replace(/\/+$/, "");
         activeRouteLabel = c.label;
         setRouteStatus("Conectado via " + c.label, true);
         hideOverlay();
-        await poll();
+        applyStatus(status);
         if (activeMode === "none") showHubHome();
         else {
           hideHubHome();
@@ -695,13 +699,15 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         if (fresh) {
           hubCfg = fresh;
           if (userTier === "admin") fillConfigForm(hubCfg);
-          if (fresh.hub_url && (await probeCandidate(fresh.hub_url, fresh.hub_token, 3500))) {
+          const status = fresh.hub_url ? await probeCandidate(fresh.hub_url, fresh.hub_token, 15000) : null;
+          if (status) {
             clearInterval(wakeTimer);
+            stopOfflineRetry();
             activeBase = fresh.hub_url.replace(/\/+$/, "");
-            activeRouteLabel = "Cloudflare HTTPS";
-            setRouteStatus("Conectado via Cloudflare HTTPS", true);
+            activeRouteLabel = "HTTPS";
+            setRouteStatus("Conectado via HTTPS", true);
             hideOverlay();
-            await poll();
+            applyStatus(status);
             if (activeMode === "none") showHubHome();
             else {
               hideHubHome();
@@ -739,7 +745,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     if (!hubCfg?.hub_token) return "";
     const tok = encodeURIComponent(hubCfg.hub_token);
     const isImg = mode === "image" || mode === "image_fast";
-    if (activeRouteLabel === "Cloudflare HTTPS") {
+    if (activeRouteLabel === "HTTPS" || activeRouteLabel === "Cloudflare HTTPS") {
       const target = isImg ? hubCfg.image_url : hubCfg.text_url;
       if (target) return `${target.replace(/\/+$/, "")}/?token=${tok}`;
     }
@@ -786,52 +792,58 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
   function startPolling() {
     clearInterval(pollTimer);
-    pollTimer = setInterval(poll, 3500);
+    pollTimer = setInterval(poll, 6000);
+  }
+
+  function applyStatus(s) {
+    if (!s || !s.ai) return;
+    if (s.tunnels) {
+      if (s.tunnels.text_url) hubCfg.text_url = s.tunnels.text_url;
+      if (s.tunnels.image_url) hubCfg.image_url = s.tunnels.image_url;
+      if (s.tunnels.hub_url) hubCfg.hub_url = s.tunnels.hub_url;
+    }
+    const mode = s.ai.mode || "none";
+    activeMode = mode;
+    const isRunning = mode !== "none" && s.ai.status !== "stopped";
+    $("dot").className = "status-dot " + (s.ai.status === "loading" ? "load" : "ok");
+    $("dot").title = s.ai.status === "loading" ? "Carregando modelo" : "Online";
+    $("btnStopAi").classList.toggle("hidden", !isRunning || userTier !== "admin");
+
+    if (!isRunning || userViewingHub) {
+      showHubHome();
+    } else {
+      hideHubHome();
+      setModeTabs(mode);
+    }
+    pollFailCount = 0;
+
+    const g = s.gpu;
+    if (userTier === "admin") {
+      $("stats").textContent = g
+        ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  RAM ${s.ram.used_gb.toFixed(1)} GB`
+        : `RAM ${s.ram.used_gb.toFixed(1)} GB`;
+      $("hubStatusLine").textContent = g
+        ? `Online via ${activeRouteLabel}  |  VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB  |  ${g.temp_c} °C`
+        : `Online via ${activeRouteLabel}  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
+    } else {
+      const label = mode === "none" ? "Nenhum modelo ativo" : mode === "text" ? "Texto ativo" : mode === "image_fast" ? "Imagem rápida" : "Edição ativa";
+      $("stats").textContent = label;
+      $("hubStatusLine").textContent = `Conectado  |  ${label}`;
+    }
+
+    $("metricVram").textContent = g ? `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB` : "--";
+    $("metricRam").textContent = `${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
+    $("metricCpu").textContent = `${Math.round(s.cpu_pct)}%`;
+    $("metricTemp").textContent = g ? `${g.temp_c} °C` : "--";
+    $("detailStats").textContent = `VRAM ${$("metricVram").textContent}, RAM ${$("metricRam").textContent}, CPU ${$("metricCpu").textContent}`;
   }
 
   async function poll() {
-    if (!activeBase) return;
+    if (!activeBase || pollBusy) return;
+    pollBusy = true;
     try {
       const s = await api("/api/status");
-      if (s.tunnels) {
-        if (s.tunnels.text_url) hubCfg.text_url = s.tunnels.text_url;
-        if (s.tunnels.image_url) hubCfg.image_url = s.tunnels.image_url;
-        if (s.tunnels.hub_url) hubCfg.hub_url = s.tunnels.hub_url;
-      }
-      const mode = s.ai.mode || "none";
-      activeMode = mode;
-      const isRunning = mode !== "none" && s.ai.status !== "stopped";
-      $("dot").className = "status-dot " + (s.ai.status === "loading" ? "load" : "ok");
-      $("dot").title = s.ai.status === "loading" ? "Carregando modelo" : "Online";
-      $("btnStopAi").classList.toggle("hidden", !isRunning || userTier !== "admin");
-
-      if (!isRunning || userViewingHub) {
-        showHubHome();
-      } else {
-        hideHubHome();
-        setModeTabs(mode);
-      }
-      pollFailCount = 0;
-
-      const g = s.gpu;
-      if (userTier === "admin") {
-        $("stats").textContent = g
-          ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  RAM ${s.ram.used_gb.toFixed(1)} GB`
-          : `RAM ${s.ram.used_gb.toFixed(1)} GB`;
-        $("hubStatusLine").textContent = g
-          ? `Online via ${activeRouteLabel}  |  VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB  |  ${g.temp_c} °C`
-          : `Online via ${activeRouteLabel}  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
-      } else {
-        const label = mode === "none" ? "Nenhum modelo ativo" : mode === "text" ? "Texto ativo" : mode === "image_fast" ? "Imagem rápida" : "Edição ativa";
-        $("stats").textContent = label;
-        $("hubStatusLine").textContent = `Conectado  |  ${label}`;
-      }
-
-      $("metricVram").textContent = g ? `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB` : "--";
-      $("metricRam").textContent = `${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
-      $("metricCpu").textContent = `${Math.round(s.cpu_pct)}%`;
-      $("metricTemp").textContent = g ? `${g.temp_c} °C` : "--";
-      $("detailStats").textContent = `VRAM ${$("metricVram").textContent}, RAM ${$("metricRam").textContent}, CPU ${$("metricCpu").textContent}`;
+      applyStatus(s);
     } catch {
       $("dot").className = "status-dot";
       $("dot").title = "Desconectado";
@@ -840,6 +852,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         pollFailCount = 0;
         refreshConfigAndConnect(false);
       }
+    } finally {
+      pollBusy = false;
     }
   }
 
