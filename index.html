@@ -55,14 +55,15 @@
         <span id="dot" class="dot" title="Offline"></span>
         <button id="btnText" class="tab-btn" type="button">Texto</button>
         <button id="btnImage" class="tab-btn" type="button">Imagem</button>
-        <button id="btnStopAi" class="tab-btn stop" type="button" title="Parar IA">Parar</button>
-        <button id="btnPersona" class="pill-btn" type="button" title="Trocar persona">Persona</button>
+        <button id="btnStopAi" class="tab-btn stop admin-only" type="button" title="Parar IA">Parar</button>
+        <button id="btnPersona" class="pill-btn admin-only" type="button" title="Trocar persona">Persona</button>
       </div>
       <div class="group right-group">
+        <span id="rolePill" class="role-pill hidden"></span>
         <span id="stats" class="stats">--</span>
         <button id="btnRefreshFrame" class="pill-btn icon-only" type="button" title="Recarregar interface">↻</button>
-        <button id="btnScreen" class="pill-btn red" type="button" title="Apagar tela do PC">Tela</button>
-        <button id="btnPanel" class="pill-btn" type="button">PC</button>
+        <button id="btnScreen" class="pill-btn red admin-only" type="button" title="Apagar tela do PC">Tela</button>
+        <button id="btnPanel" class="pill-btn" type="button">Menu</button>
       </div>
     </header>
 
@@ -114,37 +115,39 @@
     <div class="drawer-card">
       <div class="drawer-head">
         <div>
-          <strong>Controle do PC</strong>
+          <strong id="drawerTitle">Menu</strong>
           <div id="routeBadge" class="route-badge">Desconectado</div>
         </div>
         <button id="btnCloseDrawer" class="pill-btn" type="button">Fechar</button>
       </div>
 
-      <div id="detailStats" class="detail-stats">--</div>
+      <div id="adminControls" class="admin-only">
+        <div id="detailStats" class="detail-stats">--</div>
 
-      <div class="grid2">
-        <button id="actScreenOff" class="act red" type="button">Apagar Tela<small>Tipo desligar a TV</small></button>
-        <button id="actPrivacy" class="act red" type="button">Privacidade Total<small>Bloqueia + apaga tela</small></button>
-        <button id="actScreenOn" class="act green" type="button">Acender Tela<small>Religa o monitor</small></button>
-        <button id="actLock" class="act amber" type="button">Bloquear PC<small>Tela de senha</small></button>
+        <div class="grid2">
+          <button id="actScreenOff" class="act red" type="button">Apagar Tela<small>Tipo desligar a TV</small></button>
+          <button id="actPrivacy" class="act red" type="button">Privacidade Total<small>Bloqueia + apaga tela</small></button>
+          <button id="actScreenOn" class="act green" type="button">Acender Tela<small>Religa o monitor</small></button>
+          <button id="actLock" class="act amber" type="button">Bloquear PC<small>Tela de senha</small></button>
+        </div>
+
+        <button id="actCleanAll" class="act-wide red" type="button">Fechar apps pesados e liberar RAM</button>
+        <div id="cleanMsg" class="banner ok hidden"></div>
+
+        <div class="drawer-head" style="margin-top:14px">
+          <strong style="font-size:13px;color:#9CA3AF">Apps abertos</strong>
+          <button id="btnRefreshApps" class="pill-btn" type="button">Atualizar</button>
+        </div>
+        <div id="appsBox" class="apps-box"></div>
+        <div class="divider"></div>
       </div>
 
-      <button id="actCleanAll" class="act-wide red" type="button">Fechar apps pesados e liberar RAM</button>
-      <div id="cleanMsg" class="banner ok hidden"></div>
-
-      <div class="drawer-head" style="margin-top:14px">
-        <strong style="font-size:13px;color:#9CA3AF">Apps abertos</strong>
-        <button id="btnRefreshApps" class="pill-btn" type="button">Atualizar</button>
-      </div>
-      <div id="appsBox" class="apps-box"></div>
-
-      <div class="divider"></div>
       <strong style="font-size:13px;color:#9CA3AF;display:block;margin-bottom:8px">Abrir em nova aba (útil no Safari/iOS)</strong>
       <div class="grid2">
         <button id="openTextTab" class="pill-btn" type="button">Abrir Texto</button>
         <button id="openImgTab" class="pill-btn" type="button">Abrir Imagem</button>
       </div>
-      <div class="grid2">
+      <div class="grid2 admin-only">
         <button id="openLanBtn" class="pill-btn" type="button">Via LAN (Wi-Fi)</button>
         <button id="openTsBtn" class="pill-btn" type="button">Via Tailscale</button>
       </div>
@@ -156,14 +159,14 @@
       </div>
       <div id="accountEmail" class="muted-small" style="margin-bottom:8px">--</div>
 
-      <details class="config-details">
+      <details id="cfgSection" class="config-details admin-only">
         <summary>Configuração manual / Vincular PC</summary>
         <div class="details-body">
           <p class="muted-small">Para sincronização automática, rode <code>vincular-supabase.bat</code> na pasta do PC. Ou preencha abaixo:</p>
           <label class="field"><span>Hub HTTPS (Cloudflare)</span><input id="cfgHubUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
           <label class="field"><span>Texto HTTPS</span><input id="cfgTextUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
           <label class="field"><span>Imagem HTTPS</span><input id="cfgImageUrl" type="url" placeholder="https://xxxx.trycloudflare.com" /></label>
-          <label class="field"><span>Token do Hub</span><input id="cfgToken" type="password" placeholder="Token privado do hub_config.json" /></label>
+          <label class="field"><span>Token Admin do Hub</span><input id="cfgToken" type="password" placeholder="Token privado do hub_config.json" /></label>
           <label class="field"><span>URL LAN (opcional)</span><input id="cfgLanUrl" type="url" placeholder="http://192.168.x.x:8787" /></label>
           <label class="field"><span>URL Tailscale (opcional)</span><input id="cfgTsUrl" type="url" placeholder="http://100.x.x.x:8787" /></label>
           <label class="field"><span>Wake URL (opcional)</span><input id="cfgWakeUrl" type="url" placeholder="https://ntfy.sh/..." /></label>
@@ -171,16 +174,16 @@
         </div>
       </details>
 
-      <details id="friendsSection" class="config-details">
-        <summary>Amigos autorizados (e-mail)</summary>
+      <details id="friendsSection" class="config-details admin-only" open>
+        <summary>Gerenciar usuários (aprovar / bloquear)</summary>
         <div class="details-body">
-          <p class="muted-small">Adicione o e-mail de amigos que podem acessar seu PC pelo site após criar conta:</p>
-          <div class="inline-form">
-            <input id="friendEmailInput" type="email" placeholder="amigo@exemplo.com" />
-            <button id="btnAddFriend" class="pill-btn" type="button">Adicionar</button>
+          <p class="muted-small">Quem cria conta entra como <b>Não verificado (pendente)</b> até você aprovar aqui. Aprovados só acessam Texto e Imagem (sem acesso ao controle do PC).</p>
+          <div class="drawer-head" style="margin-bottom:6px">
+            <strong style="font-size:12px;color:#CBD5E1">Contas registradas</strong>
+            <button id="btnRefreshUsers" class="pill-btn" type="button">Atualizar</button>
           </div>
-          <div id="friendsList" class="apps-box" style="margin-top:8px"></div>
-          <button id="btnCopyFriendSql" class="link-btn" type="button" style="text-align:left;margin-top:8px">Copiar SQL para liberar leitura aos amigos no Supabase</button>
+          <div id="friendsList" class="apps-box"></div>
+          <button id="btnCopyFriendSql" class="link-btn" type="button" style="text-align:left;margin-top:8px">Copiar SQL das 3 etapas (colar 1x no Supabase)</button>
         </div>
       </details>
 
