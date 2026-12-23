@@ -138,6 +138,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let userViewingHub = false;    // user clicked AI Hub logo to view central hub
   let pollTimer = null;
   let wakeTimer = null;
+  let pollFailCount = 0;
   let loadedPrompts = [];
   let selectedPersonaId = "";
   let lastFrameUrl = "";
@@ -745,6 +746,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         hideHubHome();
         setModeTabs(mode);
       }
+      pollFailCount = 0;
 
       const g = s.gpu;
       if (userTier === "admin") {
@@ -768,6 +770,11 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     } catch {
       $("dot").className = "status-dot";
       $("dot").title = "Desconectado";
+      pollFailCount += 1;
+      if (pollFailCount >= 2 && userTier !== "pending" && userTier !== "blocked") {
+        pollFailCount = 0;
+        refreshConfigAndConnect(false);
+      }
     }
   }
 
