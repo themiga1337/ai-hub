@@ -105,8 +105,8 @@
       <div class="subbar-inner">
         <div class="sub-switch" role="tablist" aria-label="Velocidade da imagem">
           <button id="btnImgQuality" class="sub-btn active" type="button" role="tab" aria-selected="true">
-            <span>Qualidade</span>
-            <small>8 steps</small>
+            <span>Edição</span>
+            <small>4 steps</small>
           </button>
           <button id="btnImgFast" class="sub-btn" type="button" role="tab" aria-selected="false">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -114,7 +114,7 @@
             <small>~22 s</small>
           </button>
         </div>
-        <span id="imageModelHint" class="sub-hint">Qwen-Image-2.1 Turbo</span>
+        <span id="imageModelHint" class="sub-hint">FLUX.2-klein-4B Uncensored</span>
       </div>
     </div>
 
@@ -146,9 +146,9 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
               </div>
               <div class="hub-card-body">
-                <strong>Imagem</strong>
-                <span class="hub-model">Qwen-Image-2.1 Turbo</span>
-                <p>8 steps para criação e edição detalhada com imagem de referência.</p>
+                <strong>Edição e imagem</strong>
+                <span class="hub-model">FLUX.2-klein-4B</span>
+                <p>4 steps sem censura para editar com imagem de referência ou gerar em ~19 s.</p>
               </div>
               <span class="hub-cta">Iniciar</span>
             </button>
@@ -356,6 +356,6 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=20261223f"></script>
+  <script src="./app.js?v=20261223g"></script>
 </body>
 </html>
