@@ -8,7 +8,7 @@
   <title>PC AI Hub</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=20261222c" />
+  <link rel="stylesheet" href="./styles.css?v=20261222d" />
 </head>
 <body>
   <!-- AUTH VIEW -->
@@ -56,7 +56,7 @@
         <button id="btnText" class="tab-btn" type="button">Texto</button>
         <button id="btnImage" class="tab-btn" type="button">Imagem</button>
         <button id="btnStopAi" class="tab-btn stop admin-only" type="button" title="Parar IA">Parar</button>
-        <button id="btnPersona" class="pill-btn admin-only" type="button" title="Trocar persona">Persona</button>
+        <button id="btnPersona" class="pill-btn admin-only" type="button" title="Configurar instructions">Instructions</button>
       </div>
       <div class="group right-group">
         <span id="rolePill" class="role-pill hidden"></span>
@@ -80,19 +80,19 @@
     </main>
   </div>
 
-  <!-- PERSONA DRAWER -->
+  <!-- INSTRUCTIONS DRAWER -->
   <div id="personaDrawer" class="drawer hidden" aria-hidden="true">
     <div class="drawer-card">
       <div class="drawer-head">
-        <strong>Persona (sempre em Português)</strong>
+        <strong>Instructions (Presets)</strong>
         <button id="btnClosePersona" class="pill-btn" type="button">Fechar</button>
       </div>
-      <p class="muted-small">Trocar a persona aplica na hora nas próximas mensagens (e reinicia o chat se estiver aberto).</p>
+      <p class="muted-small">Escolha um preset. Em <b>Nenhum (vazio)</b>, o modelo roda puro sem nenhuma instrução extra injetada.</p>
       <div id="personaList" class="persona-list"></div>
       <div class="divider"></div>
       <div class="drawer-head">
-        <strong style="font-size:13px">Editar ou criar persona</strong>
-        <button id="btnNewPersona" class="pill-btn" type="button">+ Nova</button>
+        <strong style="font-size:13px">Editar ou criar preset</strong>
+        <button id="btnNewPersona" class="pill-btn" type="button">+ Novo</button>
       </div>
       <label class="field">
         <span>Identificador (sem espaços)</span>
@@ -100,11 +100,11 @@
       </label>
       <label class="field">
         <span>Instruções do sistema</span>
-        <textarea id="personaContentInput" rows="7" placeholder="Descreva o estilo de resposta em português brasileiro..."></textarea>
+        <textarea id="personaContentInput" rows="7" placeholder="Deixe vazio para rodar sem instruções, ou escreva as diretrizes desejadas..."></textarea>
       </label>
       <div class="grid2">
         <button id="btnSavePersona" class="primary-btn" type="button">Salvar e ativar</button>
-        <button id="btnDeletePersona" class="pill-btn red" type="button">Excluir persona</button>
+        <button id="btnDeletePersona" class="pill-btn red" type="button">Excluir preset</button>
       </div>
     </div>
   </div>
@@ -195,6 +195,6 @@
 
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=20261222c"></script>
+  <script src="./app.js?v=20261222d"></script>
 </body>
 </html>
