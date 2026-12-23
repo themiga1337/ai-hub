@@ -446,9 +446,13 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     $("cfgWakeUrl").value = cfg?.wake_url || "";
   }
 
+  function isServeoUrl(u) {
+    return Boolean(u && u.toLowerCase().includes("serveo"));
+  }
+
   function tunnelHeaders(url, extra = {}) {
     const h = Object.assign({}, extra);
-    if (url && url.toLowerCase().includes("serveo")) {
+    if (isServeoUrl(url)) {
       h["serveo-skip-browser-warning"] = "1";
     }
     return h;
@@ -767,10 +771,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     if (!hubCfg?.hub_token) return "";
     const tok = encodeURIComponent(hubCfg.hub_token);
     const isImg = mode === "image" || mode === "image_fast";
-    if (activeRouteLabel === "HTTPS" || activeRouteLabel === "Cloudflare HTTPS") {
-      if (activeBase) return `${activeBase}/?token=${tok}&m=${encodeURIComponent(mode)}`;
-      const target = hubCfg.hub_url || (isImg ? hubCfg.image_url : hubCfg.text_url);
-      if (target) return `${target.replace(/\/+$/, "")}/?token=${tok}&m=${encodeURIComponent(mode)}`;
+    if (activeRouteLabel === "HTTPS" || activeRouteLabel === "Cloudflare HTTPS" || activeRouteLabel === "Tailscale Funnel") {
+      const base = activeBase || (hubCfg.hub_url || (isImg ? hubCfg.image_url : hubCfg.text_url) || "").replace(/\/+$/, "");
+      if (base) {
+        const skip = isServeoUrl(base) ? "&serveo-skip-browser-warning=true" : "";
+        return `${base}/?token=${tok}&m=${encodeURIComponent(mode)}${skip}`;
+      }
     }
     if (activeBase && userTier === "admin") {
       try {
@@ -787,6 +793,36 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     setModeTabs(mode);
     const url = viewUrl(mode);
     if (!url) return;
+    if (isServeoUrl(activeBase)) {
+      $("aiFrame").src = "about:blank";
+      lastFrameUrl = "";
+      showOverlay(
+        "loader",
+        "Aguardando túnel embutido",
+        "O PC já está online e o modelo foi iniciado. O túnel Cloudflare (sem aviso) entra sozinho em alguns minutos — ou abra direto em uma aba agora sem nenhum aviso.",
+        [
+          {
+            label: "Abrir agora em nova aba",
+            cls: "primary-btn",
+            onClick: () => {
+              const u = viewUrl(mode);
+              if (u) window.open(u, "_blank", "noopener");
+            },
+          },
+          {
+            label: "Voltar ao Hub",
+            cls: "ghost-btn",
+            onClick: () => {
+              userViewingHub = true;
+              hideOverlay();
+              showHubHome();
+            },
+          },
+        ]
+      );
+      return;
+    }
+    hideOverlay();
     if (force || lastFrameUrl !== url) {
       lastFrameUrl = url;
       const finalUrl = force ? `${url}${url.includes("?") ? "&" : "?"}_r=${Date.now()}` : url;
@@ -839,10 +875,16 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
             if (!ok) return;
             const prevBase = activeBase;
             activeBase = nextUrl;
-            activeRouteLabel = nextUrl.includes("trycloudflare") ? "Cloudflare HTTPS" : "HTTPS";
+            activeRouteLabel = nextUrl.includes(".ts.net")
+              ? "Tailscale Funnel"
+              : nextUrl.includes("trycloudflare")
+                ? "Cloudflare HTTPS"
+                : "HTTPS";
             setRouteStatus("Conectado via " + activeRouteLabel, true);
-            if (activeMode !== "none" && lastFrameUrl && prevBase.includes("serveo") && nextUrl.includes("trycloudflare")) {
+            if (activeMode !== "none" && !userViewingHub && isServeoUrl(prevBase) && !isServeoUrl(nextUrl)) {
+              hideOverlay();
               updateFrame(activeMode, true);
+              toast("Túnel embutido pronto.");
             } else if (activeMode !== "none" && lastFrameUrl) {
               lastFrameUrl = "";
             }
@@ -858,6 +900,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     $("btnStopAi").classList.toggle("hidden", !isRunning || userTier !== "admin");
 
     if (!isRunning || userViewingHub) {
+      if (activeBase) hideOverlay();
       showHubHome();
     } else {
       hideHubHome();
