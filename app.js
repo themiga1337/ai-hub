@@ -138,6 +138,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let userViewingHub = false;    // user clicked AI Hub logo to view central hub
   let pollTimer = null;
   let pollBusy = false;
+  let hotSwapping = false;
   let wakeTimer = null;
   let offlineRetryTimer = null;
   let offlineRetryBusy = false;
@@ -445,6 +446,14 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     $("cfgWakeUrl").value = cfg?.wake_url || "";
   }
 
+  function tunnelHeaders(url, extra = {}) {
+    const h = Object.assign({}, extra);
+    if (url && url.toLowerCase().includes("serveo")) {
+      h["serveo-skip-browser-warning"] = "1";
+    }
+    return h;
+  }
+
   async function probeCandidate(url, token, timeoutMs = 15000) {
     if (!url || !token) return null;
     if (window.location.protocol === "https:" && url.startsWith("http://")) return null;
@@ -452,7 +461,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
       const r = await fetch(url.replace(/\/+$/, "") + "/api/status", {
-        headers: { "X-Hub-Token": token },
+        headers: tunnelHeaders(url, { "X-Hub-Token": token }),
         cache: "no-store",
         signal: ctl.signal,
       });
@@ -521,7 +530,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       finally {
         offlineRetryBusy = false;
       }
-    }, 15000);
+    }, 10000);
   }
 
   async function connectToPc(autoWake = false) {
@@ -729,16 +738,29 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   // ---------------- PC API ----------------
   async function api(path, opts = {}) {
     if (!activeBase || !hubCfg?.hub_token) throw new Error("PC desconectado.");
-    const headers = Object.assign({ "X-Hub-Token": hubCfg.hub_token }, opts.headers || {});
+    const headers = tunnelHeaders(activeBase, Object.assign({ "X-Hub-Token": hubCfg.hub_token }, opts.headers || {}));
     let body = opts.body;
     if (body && typeof body === "object") {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(body);
     }
-    const r = await fetch(activeBase + path, { ...opts, headers, body });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-    return d;
+    const timeoutMs = opts.timeoutMs || 15000;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const r = await fetch(activeBase + path, {
+        ...opts,
+        headers,
+        body,
+        cache: "no-store",
+        signal: ctl.signal,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      return d;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function viewUrl(mode) {
@@ -746,8 +768,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     const tok = encodeURIComponent(hubCfg.hub_token);
     const isImg = mode === "image" || mode === "image_fast";
     if (activeRouteLabel === "HTTPS" || activeRouteLabel === "Cloudflare HTTPS") {
-      const target = isImg ? hubCfg.image_url : hubCfg.text_url;
-      if (target) return `${target.replace(/\/+$/, "")}/?token=${tok}`;
+      if (activeBase) return `${activeBase}/?token=${tok}&m=${encodeURIComponent(mode)}`;
+      const target = hubCfg.hub_url || (isImg ? hubCfg.image_url : hubCfg.text_url);
+      if (target) return `${target.replace(/\/+$/, "")}/?token=${tok}&m=${encodeURIComponent(mode)}`;
     }
     if (activeBase && userTier === "admin") {
       try {
@@ -766,7 +789,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     if (!url) return;
     if (force || lastFrameUrl !== url) {
       lastFrameUrl = url;
-      $("aiFrame").src = url;
+      const finalUrl = force ? `${url}${url.includes("?") ? "&" : "?"}_r=${Date.now()}` : url;
+      $("aiFrame").src = finalUrl;
     }
   }
 
@@ -797,10 +821,34 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
   function applyStatus(s) {
     if (!s || !s.ai) return;
-    if (s.tunnels) {
-      if (s.tunnels.text_url) hubCfg.text_url = s.tunnels.text_url;
-      if (s.tunnels.image_url) hubCfg.image_url = s.tunnels.image_url;
-      if (s.tunnels.hub_url) hubCfg.hub_url = s.tunnels.hub_url;
+    if (s.tunnels && s.tunnels.hub_url) {
+      const nextUrl = s.tunnels.hub_url.replace(/\/+$/, "");
+      hubCfg.hub_url = nextUrl;
+      hubCfg.text_url = nextUrl;
+      hubCfg.image_url = nextUrl;
+      if (
+        nextUrl.startsWith("https://") &&
+        activeBase &&
+        nextUrl !== activeBase &&
+        !hotSwapping &&
+        hubCfg.hub_token
+      ) {
+        hotSwapping = true;
+        probeCandidate(nextUrl, hubCfg.hub_token, 10000)
+          .then((ok) => {
+            if (!ok) return;
+            const prevBase = activeBase;
+            activeBase = nextUrl;
+            activeRouteLabel = nextUrl.includes("trycloudflare") ? "Cloudflare HTTPS" : "HTTPS";
+            setRouteStatus("Conectado via " + activeRouteLabel, true);
+            if (activeMode !== "none" && lastFrameUrl && prevBase.includes("serveo") && nextUrl.includes("trycloudflare")) {
+              updateFrame(activeMode, true);
+            } else if (activeMode !== "none" && lastFrameUrl) {
+              lastFrameUrl = "";
+            }
+          })
+          .finally(() => { hotSwapping = false; });
+      }
     }
     const mode = s.ai.mode || "none";
     activeMode = mode;
@@ -1037,8 +1085,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   };
 
   $("btnRefreshFrame").onclick = () => {
-    if (activeMode === "none" || userViewingHub) poll();
-    else updateFrame(activeMode, true);
+    if (!activeBase || activeMode === "none" || userViewingHub) {
+      if (!activeBase) refreshConfigAndConnect(false);
+      else poll();
+    } else {
+      updateFrame(activeMode, true);
+    }
   };
 
   $("btnPersona").onclick = () => {
