@@ -8,7 +8,7 @@
   <title>PC AI Hub</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=20261222b" />
+  <link rel="stylesheet" href="./styles.css?v=20261222c" />
 </head>
 <body>
   <!-- AUTH VIEW -->
@@ -62,7 +62,6 @@
         <span id="rolePill" class="role-pill hidden"></span>
         <span id="stats" class="stats">--</span>
         <button id="btnRefreshFrame" class="pill-btn icon-only" type="button" title="Recarregar interface">↻</button>
-        <button id="btnScreen" class="pill-btn red admin-only" type="button" title="Apagar tela do PC">Tela</button>
         <button id="btnPanel" class="pill-btn" type="button">Menu</button>
       </div>
     </header>
@@ -124,12 +123,7 @@
       <div id="adminControls" class="admin-only">
         <div id="detailStats" class="detail-stats">--</div>
 
-        <div class="grid2">
-          <button id="actScreenOff" class="act red" type="button">Apagar Tela<small>Tipo desligar a TV</small></button>
-          <button id="actPrivacy" class="act red" type="button">Privacidade Total<small>Bloqueia + apaga tela</small></button>
-          <button id="actScreenOn" class="act green" type="button">Acender Tela<small>Religa o monitor</small></button>
-          <button id="actLock" class="act amber" type="button">Bloquear PC<small>Tela de senha</small></button>
-        </div>
+        <button id="actLock" class="act-wide amber" type="button" style="background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.45);color:#FCD34D;margin-bottom:8px">Bloquear PC (Tela de senha)</button>
 
         <button id="actCleanAll" class="act-wide red" type="button">Fechar apps pesados e liberar RAM</button>
         <div id="cleanMsg" class="banner ok hidden"></div>
@@ -201,6 +195,6 @@
 
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=20261222b"></script>
+  <script src="./app.js?v=20261222c"></script>
 </body>
 </html>
