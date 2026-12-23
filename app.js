@@ -87,6 +87,16 @@ drop policy if exists "hub_guest_config_delete_admin" on public.hub_guest_config
 create policy "hub_guest_config_delete_admin" on public.hub_guest_config for delete to authenticated
   using ((select auth.uid()) = owner_id and lower(coalesce((select auth.jwt() ->> 'email'), '')) = '${ADMIN_EMAIL}');`;
 
+  const ICONS = {
+    lock: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    clock: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    power: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>',
+    link: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    alert: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>',
+    loader: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+    check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  };
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -111,7 +121,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   }
 
   if (!window.supabase || !window.supabase.createClient) {
-    showAuthMsg("Não foi possível carregar o SDK de autenticação (verifique sua internet).");
+    showAuthMsg("Não foi possível carregar o serviço de login. Confira sua conexão.");
     return;
   }
 
@@ -119,7 +129,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
   let authMode = "login";
   let currentUser = null;
-  let userTier = "pending"; // "admin" | "approved" | "pending" | "blocked"
+  let userTier = "pending";
   let hubCfg = null;
   let activeBase = "";
   let activeRouteLabel = "Desconectado";
@@ -129,38 +139,102 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let loadedPrompts = [];
   let selectedPersonaId = "";
   let lastFrameUrl = "";
+  let activeMenuTab = "pc";
 
   function isAdminEmail(user) {
     return (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
+  }
+
+  function setRouteStatus(text, online = false) {
+    const el = $("routeBadge");
+    el.textContent = text;
+    el.className = "route-line" + (online ? " online" : "");
+  }
+
+  function updatePendingBadges(count) {
+    const show = userTier === "admin" && count > 0;
+    const nav = $("pendingNavBadge");
+    const tab = $("pendingTabBadge");
+    nav.textContent = String(count);
+    tab.textContent = String(count);
+    nav.classList.toggle("hidden", !show);
+    tab.classList.toggle("hidden", !show);
+  }
+
+  function selectMenuTab(name) {
+    const allowed = userTier === "admin" ? ["pc", "users", "conn", "account"] : ["conn", "account"];
+    const target = allowed.includes(name) ? name : allowed[0];
+    activeMenuTab = target;
+    const map = {
+      pc: ["mtabPc", "panelPc"],
+      users: ["mtabUsers", "panelUsers"],
+      conn: ["mtabConn", "panelConn"],
+      account: ["mtabAccount", "panelAccount"],
+    };
+    Object.entries(map).forEach(([k, [tid, pid]]) => {
+      const active = k === target;
+      const t = $(tid);
+      const p = $(pid);
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+      p.classList.toggle("hidden", !active);
+      p.classList.toggle("active", active);
+    });
+    if (target === "pc" && userTier === "admin" && activeBase) loadApps();
+    if (target === "users" && userTier === "admin") loadUsers();
   }
 
   function applyRoleUI(tier) {
     userTier = tier;
     document.body.classList.remove("role-admin", "role-guest", "role-pending");
     const pill = $("rolePill");
+    const roleNote = $("accountRoleNote");
     if (tier === "admin") {
       document.body.classList.add("role-admin");
-      $("drawerTitle").textContent = "Controle do PC (Admin)";
+      $("drawerTitle").textContent = "Painel do PC";
       pill.textContent = "Admin";
       pill.className = "role-pill admin";
+      roleNote.textContent = "Acesso total ao PC e à aprovação de contas.";
+      selectMenuTab(activeMenuTab);
     } else if (tier === "approved") {
       document.body.classList.add("role-guest");
       $("drawerTitle").textContent = "Menu";
       pill.textContent = "Aprovado";
       pill.className = "role-pill approved";
+      roleNote.textContent = "Acesso liberado para Texto e Imagem.";
+      selectMenuTab("conn");
     } else {
       document.body.classList.add("role-pending");
-      $("drawerTitle").textContent = "Conta Pendente";
+      $("drawerTitle").textContent = "Conta pendente";
       pill.textContent = tier === "blocked" ? "Bloqueado" : "Pendente";
       pill.className = "role-pill pending";
+      roleNote.textContent = tier === "blocked"
+        ? "Esta conta está bloqueada pelo administrador."
+        : "Aguardando aprovação do administrador.";
+      updatePendingBadges(0);
+      selectMenuTab("account");
     }
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    el.classList.add("hidden");
+    el.setAttribute("aria-hidden", "true");
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    el.classList.remove("hidden");
+    el.setAttribute("aria-hidden", "false");
   }
 
   // ---------------- AUTH ----------------
   $("tabLogin").onclick = () => {
     authMode = "login";
     $("tabLogin").classList.add("active");
+    $("tabLogin").setAttribute("aria-selected", "true");
     $("tabSignup").classList.remove("active");
+    $("tabSignup").setAttribute("aria-selected", "false");
     $("authSubmit").textContent = "Entrar";
     $("authPassword").autocomplete = "current-password";
     hideAuthMsg();
@@ -169,7 +243,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   $("tabSignup").onclick = () => {
     authMode = "signup";
     $("tabSignup").classList.add("active");
+    $("tabSignup").setAttribute("aria-selected", "true");
     $("tabLogin").classList.remove("active");
+    $("tabLogin").setAttribute("aria-selected", "false");
     $("authSubmit").textContent = "Criar conta";
     $("authPassword").autocomplete = "new-password";
     hideAuthMsg();
@@ -189,7 +265,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         if (data.session) {
           await onSignedIn(data.session.user);
         } else {
-          showAuthMsg("Conta criada! Confira seu e-mail para confirmar o cadastro e depois aguarde aprovação do administrador.", true);
+          showAuthMsg("Conta criada. Confirme seu e-mail e aguarde a aprovação do administrador.", true);
         }
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
@@ -217,9 +293,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         redirectTo: window.location.origin + window.location.pathname,
       });
       if (error) throw error;
-      showAuthMsg("Enviamos um link de recuperação para seu e-mail.", true);
+      showAuthMsg("Link de recuperação enviado para seu e-mail.", true);
     } catch (err) {
-      showAuthMsg(err?.message || "Falha ao enviar e-mail de recuperação.");
+      showAuthMsg(err?.message || "Não foi possível enviar o link.");
     }
   };
 
@@ -231,9 +307,10 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     hubCfg = null;
     activeBase = "";
     lastFrameUrl = "";
+    updatePendingBadges(0);
     $("aiFrame").src = "about:blank";
-    $("drawer").classList.add("hidden");
-    $("personaDrawer").classList.add("hidden");
+    closeModal("drawer");
+    closeModal("personaDrawer");
     $("appView").classList.add("hidden");
     $("authView").classList.remove("hidden");
     hideAuthMsg();
@@ -241,8 +318,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   $("btnLogout").onclick = doLogout;
 
   // ---------------- TIER RESOLUTION & CONFIG ----------------
-  function showOverlay(badge, title, desc, actions = []) {
-    $("statusIcon").textContent = badge;
+  function showOverlay(iconKey, title, desc, actions = []) {
+    $("statusIcon").innerHTML = ICONS[iconKey] || ICONS.power;
     $("statusTitle").textContent = title;
     $("statusDesc").textContent = desc;
     const box = $("statusActions");
@@ -273,20 +350,15 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   }
 
   async function resolveGuestTierAndConfig() {
-    // Check own request row in access_requests
     const { data: reqRow, error: reqErr } = await sb
       .from("access_requests")
       .select("user_id, email, status")
       .eq("user_id", currentUser.id)
       .maybeSingle();
 
-    if (reqErr) {
-      // Table not created yet in Supabase -> stay strictly closed (pending)
-      return { tier: "pending", cfg: null, missingTable: true };
-    }
+    if (reqErr) return { tier: "pending", cfg: null, missingTable: true };
 
     if (!reqRow) {
-      // Register new signup as "pending" (não verificado pelo admin)
       await sb.from("access_requests").insert({
         user_id: currentUser.id,
         email: (currentUser.email || "").trim().toLowerCase(),
@@ -295,14 +367,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       return { tier: "pending", cfg: null, missingTable: false };
     }
 
-    if (reqRow.status === "blocked") {
-      return { tier: "blocked", cfg: null, missingTable: false };
-    }
-    if (reqRow.status !== "approved") {
-      return { tier: "pending", cfg: null, missingTable: false };
-    }
+    if (reqRow.status === "blocked") return { tier: "blocked", cfg: null, missingTable: false };
+    if (reqRow.status !== "approved") return { tier: "pending", cfg: null, missingTable: false };
 
-    // Approved user reads ONLY guest config (contains guest_token, NEVER admin token!)
     const { data: gRow, error: gErr } = await sb
       .from("hub_guest_config")
       .select("owner_id, hub_url, text_url, image_url, guest_token, wake_url, updated_at")
@@ -310,9 +377,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       .limit(1)
       .maybeSingle();
 
-    if (gErr || !gRow) {
-      return { tier: "approved", cfg: null, missingTable: false };
-    }
+    if (gErr || !gRow) return { tier: "approved", cfg: null, missingTable: false };
+
     return {
       tier: "approved",
       cfg: {
@@ -363,14 +429,14 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       $("aiFrame").src = "about:blank";
       const isBlocked = userTier === "blocked";
       showOverlay(
-        isBlocked ? "BLK" : "WAIT",
+        isBlocked ? "lock" : "clock",
         isBlocked ? "Acesso bloqueado" : "Conta aguardando aprovação",
         isBlocked
           ? "O administrador bloqueou o acesso desta conta."
-          : `Sua conta (${currentUser.email}) ainda não foi verificada pelo administrador (${ADMIN_EMAIL}). Assim que ele aprovar, você poderá usar as IAs.`,
+          : `A conta ${currentUser.email} está pendente. Assim que o administrador aprovar, o acesso é liberado.`,
         [
           { label: "Verificar novamente", cls: "primary-btn", onClick: () => refreshConfigAndConnect(false) },
-          { label: "Sair da conta", cls: "pill-btn red", onClick: doLogout },
+          { label: "Sair da conta", cls: "ghost-btn danger", onClick: doLogout },
         ]
       );
       return;
@@ -379,29 +445,30 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     if (!hubCfg) {
       activeBase = "";
       activeRouteLabel = "Não configurado";
-      $("routeBadge").textContent = activeRouteLabel;
+      setRouteStatus(activeRouteLabel, false);
       if (userTier === "admin") {
         showOverlay(
-          "CFG",
-          "Vincule seu PC uma vez",
-          "Rode vincular-supabase.bat no PC usando esta conta de admin para enviar os túneis HTTPS automaticamente, ou clique abaixo para preencher manualmente.",
+          "link",
+          "Vincule seu PC",
+          "Rode vincular-supabase.bat no PC usando esta conta para sincronizar os links sozinho, ou preencha na aba Conexão.",
           [
             {
-              label: "Preencher manualmente",
+              label: "Abrir configuração",
               cls: "primary-btn",
               onClick: () => {
-                $("drawer").classList.remove("hidden");
+                openModal("drawer");
+                selectMenuTab("conn");
                 $("cfgSection").open = true;
               },
             },
-            { label: "Verificar novamente", cls: "pill-btn", onClick: () => refreshConfigAndConnect(false) },
+            { label: "Verificar novamente", cls: "ghost-btn", onClick: () => refreshConfigAndConnect(false) },
           ]
         );
       } else {
         showOverlay(
-          "OFF",
-          "Servidor ainda não sincronizado",
-          "Sua conta foi aprovada, mas o administrador ainda não publicou os links do PC no Supabase.",
+          "power",
+          "Servidor sem links",
+          "Sua conta foi aprovada, mas o administrador ainda não sincronizou o PC.",
           [{ label: "Verificar novamente", cls: "primary-btn", onClick: () => refreshConfigAndConnect(false) }]
         );
       }
@@ -412,50 +479,51 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       { url: (hubCfg.hub_url || "").trim(), label: "Cloudflare HTTPS" },
       ...(userTier === "admin"
         ? [
-            { url: (hubCfg.tailscale_url || "").trim(), label: "Tailscale P2P" },
-            { url: (hubCfg.lan_url || "").trim(), label: "LAN Local" },
+            { url: (hubCfg.tailscale_url || "").trim(), label: "Tailscale" },
+            { url: (hubCfg.lan_url || "").trim(), label: "Wi-Fi (LAN)" },
           ]
         : []),
     ].filter((c) => c.url);
 
-    showOverlay("...", "Conectando ao PC...", "Testando túneis seguros disponíveis.");
+    showOverlay("loader", "Conectando ao PC", "Testando os endereços salvos.");
 
     for (const c of candidates) {
       if (await probeCandidate(c.url, hubCfg.hub_token)) {
         activeBase = c.url.replace(/\/+$/, "");
         activeRouteLabel = c.label;
-        $("routeBadge").textContent = "Conectado · " + c.label;
+        setRouteStatus("Conectado via " + c.label, true);
         hideOverlay();
         await poll();
         updateFrame(activeMode, true);
         startPolling();
+        if (userTier === "admin") loadUsers();
         return;
       }
     }
 
     activeBase = "";
     activeRouteLabel = "PC offline";
-    $("routeBadge").textContent = activeRouteLabel;
-    $("dot").className = "dot";
+    setRouteStatus(activeRouteLabel, false);
+    $("dot").className = "status-dot";
 
     const actions = [];
     if (hubCfg.wake_url) {
       actions.push({ label: "Acordar PC", cls: "primary-btn", onClick: () => triggerWakeAndWait() });
     }
-    actions.push({ label: "Tentar novamente", cls: "pill-btn", onClick: () => refreshConfigAndConnect(false) });
+    actions.push({ label: "Tentar novamente", cls: "ghost-btn", onClick: () => refreshConfigAndConnect(false) });
     if (userTier === "admin" && hubCfg.tailscale_url) {
       actions.push({
-        label: "Abrir via Tailscale (direto)",
-        cls: "pill-btn",
-        onClick: () => window.open(`${hubCfg.tailscale_url.replace(/\/+$/, "")}/?token=${encodeURIComponent(hubCfg.hub_token)}`, "_blank"),
+        label: "Abrir via Tailscale",
+        cls: "ghost-btn",
+        onClick: () => window.open(`${hubCfg.tailscale_url.replace(/\/+$/, "")}/?token=${encodeURIComponent(hubCfg.hub_token)}`, "_blank", "noopener"),
       });
     }
 
     showOverlay(
-      "OFF",
-      "PC desligado ou fora do túnel",
+      "power",
+      "PC offline",
       hubCfg.wake_url
-        ? "O PC ainda não respondeu. Clique em Acordar PC para ligar o Hub e esperar o novo link HTTPS."
+        ? "O PC não respondeu. Clique em Acordar PC para ligar o servidor e esperar o novo link."
         : "O PC está desligado no momento.",
       actions
     );
@@ -476,12 +544,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         hubCfg = res.cfg;
         if (res.missingTable) {
           showOverlay(
-            "WAIT",
-            "Acesso aguardando configuração do admin",
-            `O administrador (${ADMIN_EMAIL}) ainda precisa colar o SQL das 3 etapas no Supabase para ativar o sistema de aprovação.`,
+            "clock",
+            "Aguardando ativação",
+            `O administrador (${ADMIN_EMAIL}) ainda precisa executar o SQL das 3 etapas no Supabase.`,
             [
               { label: "Verificar novamente", cls: "primary-btn", onClick: () => refreshConfigAndConnect(false) },
-              { label: "Sair da conta", cls: "pill-btn red", onClick: doLogout },
+              { label: "Sair da conta", cls: "ghost-btn danger", onClick: doLogout },
             ]
           );
           return;
@@ -490,9 +558,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       }
     } catch (err) {
       showOverlay(
-        "ERR",
-        "Erro ao verificar conta",
-        err?.message || "Falha ao consultar o Supabase.",
+        "alert",
+        "Falha ao verificar conta",
+        err?.message || "Erro ao consultar o Supabase.",
         [{ label: "Tentar novamente", cls: "primary-btn", onClick: () => refreshConfigAndConnect(false) }]
       );
     }
@@ -503,12 +571,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       toast("Wake URL não configurada.");
       return;
     }
-    showOverlay("...", "Acordando o PC...", "Sinal enviado. Aguardando o túnel Cloudflare ficar pronto (até ~45s).");
+    showOverlay("loader", "Acordando o PC", "Sinal enviado. Esperando o link ficar pronto (até 45 s).");
     try {
       await fetch(hubCfg.wake_url, { method: "POST", body: "wake", mode: "no-cors" });
-      toast("Sinal wake enviado!");
+      toast("Sinal enviado ao PC.");
     } catch {
-      toast("Falha ao enviar wake.");
+      toast("Falha ao enviar o sinal.");
     }
 
     clearInterval(wakeTimer);
@@ -530,12 +598,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
             clearInterval(wakeTimer);
             activeBase = fresh.hub_url.replace(/\/+$/, "");
             activeRouteLabel = "Cloudflare HTTPS";
-            $("routeBadge").textContent = "Conectado · Cloudflare HTTPS";
+            setRouteStatus("Conectado via Cloudflare HTTPS", true);
             hideOverlay();
             await poll();
             updateFrame(activeMode, true);
             startPolling();
-            toast("PC online!");
+            toast("PC online.");
             return;
           }
         }
@@ -579,8 +647,18 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     return "";
   }
 
+  function setModeTabs(mode) {
+    const isText = mode === "text";
+    const isImg = mode === "image";
+    $("btnText").classList.toggle("active", isText);
+    $("btnText").setAttribute("aria-selected", isText ? "true" : "false");
+    $("btnImage").classList.toggle("active", isImg);
+    $("btnImage").setAttribute("aria-selected", isImg ? "true" : "false");
+  }
+
   function updateFrame(mode, force = false) {
     activeMode = mode;
+    setModeTabs(mode);
     const url = viewUrl(mode);
     if (!url) return;
     if (force || lastFrameUrl !== url) {
@@ -594,7 +672,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     try {
       await api("/api/ai/start", { method: "POST", body: { mode } });
       updateFrame(mode, true);
-      toast(mode === "text" ? "Iniciando Texto (UI real)..." : "Iniciando Imagem (UI real)...");
+      toast(mode === "text" ? "Iniciando Texto." : "Iniciando Imagem.");
       poll();
     } catch (e) {
       toast(e.message);
@@ -615,21 +693,31 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         if (s.tunnels.image_url) hubCfg.image_url = s.tunnels.image_url;
         if (s.tunnels.hub_url) hubCfg.hub_url = s.tunnels.hub_url;
       }
-      $("dot").className = "dot " + (s.ai.status === "loading" ? "load" : "ok");
+      $("dot").className = "status-dot " + (s.ai.status === "loading" ? "load" : "ok");
       $("dot").title = s.ai.status === "loading" ? "Carregando modelo" : "Online";
-      $("btnText").className = "tab-btn" + (s.ai.mode === "text" ? " active-text" : "");
-      $("btnImage").className = "tab-btn" + (s.ai.mode === "image" ? " active-image" : "");
+      if (s.ai.mode === "text" || s.ai.mode === "image") setModeTabs(s.ai.mode);
+
       const g = s.gpu;
-      const vtxt = g ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)}G · ${g.temp_c}°C` : "";
-      $("stats").textContent = userTier === "admin" ? `${vtxt} · RAM ${s.ram.used_gb.toFixed(1)}G` : (s.ai.mode === "none" ? "Pronto" : s.ai.mode === "text" ? "Texto ativo" : "Imagem ativa");
-      $("detailStats").textContent = `${vtxt} · RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB · CPU ${Math.round(s.cpu_pct)}%`;
+      if (userTier === "admin") {
+        $("stats").textContent = g
+          ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  RAM ${s.ram.used_gb.toFixed(1)} GB`
+          : `RAM ${s.ram.used_gb.toFixed(1)} GB`;
+      } else {
+        $("stats").textContent = s.ai.mode === "none" ? "Pronto" : s.ai.mode === "text" ? "Texto ativo" : "Imagem ativa";
+      }
+
+      $("metricVram").textContent = g ? `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB` : "--";
+      $("metricRam").textContent = `${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
+      $("metricCpu").textContent = `${Math.round(s.cpu_pct)}%`;
+      $("metricTemp").textContent = g ? `${g.temp_c} °C` : "--";
+      $("detailStats").textContent = `VRAM ${$("metricVram").textContent}, RAM ${$("metricRam").textContent}, CPU ${$("metricCpu").textContent}`;
     } catch {
-      $("dot").className = "dot";
-      $("dot").title = "Offline";
+      $("dot").className = "status-dot";
+      $("dot").title = "Desconectado";
     }
   }
 
-  // ---------------- PERSONAS (ADMIN) ----------------
+  // ---------------- INSTRUCTIONS (ADMIN) ----------------
   async function loadPersonas() {
     try {
       const d = await api("/api/prompts");
@@ -639,8 +727,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       loadedPrompts.forEach((p) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "persona-item" + (p.active ? " active" : "");
-        btn.innerHTML = `<div><b>${esc(p.label)}</b><small>${esc(p.id)}${p.active ? " · Ativa" : ""}</small></div><span style="font-size:11px;color:#9CA3AF">${p.builtin ? "Padrão" : "Custom"}</span>`;
+        btn.className = "preset-item" + (p.active ? " active" : "");
+        btn.innerHTML = `<div><b>${esc(p.label)}</b><small>${esc(p.id)}</small></div><span class="preset-meta">${p.active ? ICONS.check : (p.builtin ? "Padrão" : "Custom")}</span>`;
         btn.onclick = async () => {
           selectedPersonaId = p.id;
           $("personaIdInput").value = p.id;
@@ -648,7 +736,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
           if (!p.active) {
             try {
               const r = await api("/api/prompts/select", { method: "POST", body: { id: p.id, restart: true } });
-              toast(r.restarted ? `Preset '${p.label}' ativado (reiniciando chat)...` : `Preset '${p.label}' ativado!`);
+              toast(r.restarted ? `Preset ${p.label} ativado (reiniciando chat).` : `Preset ${p.label} ativado.`);
               loadPersonas();
             } catch (e) { toast(e.message); }
           }
@@ -673,7 +761,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       const box = $("appsBox");
       box.innerHTML = "";
       if (!d.apps?.length) {
-        box.innerHTML = `<div class="muted-small">Nenhum app pesado aberto.</div>`;
+        box.innerHTML = `<div class="helper-text">Nenhum app pesado aberto.</div>`;
         return;
       }
       d.apps.forEach((a) => {
@@ -682,12 +770,12 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         row.innerHTML = `<div><b>${esc(a.name)}</b><span>${a.ram_mb.toFixed(0)} MB</span></div>`;
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
-        closeBtn.className = "pill-btn red";
+        closeBtn.className = "ghost-btn danger";
         closeBtn.textContent = "Fechar";
         closeBtn.onclick = async () => {
           try {
             const r = await api("/api/pc/clean", { method: "POST", body: { apps: [a.key] } });
-            toast(`${a.name} fechado (+${r.freed_mb.toFixed(0)} MB)`);
+            toast(`${a.name} fechado (+${r.freed_mb.toFixed(0)} MB).`);
             loadApps();
             poll();
           } catch (e) { toast(e.message); }
@@ -698,7 +786,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     } catch {}
   }
 
-  // ---------------- ADMIN: USER APPROVAL (3 TIERS) ----------------
+  // ---------------- USERS (ADMIN) ----------------
   async function loadUsers() {
     if (userTier !== "admin" || !currentUser) return;
     const box = $("friendsList");
@@ -708,16 +796,19 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       .order("created_at", { ascending: false });
 
     if (error) {
-      box.innerHTML = `<div class="muted-small">Cole o SQL das 3 etapas no Supabase (botão abaixo) para ativar a lista de contas pendentes.</div>`;
+      box.innerHTML = `<div class="helper-text">Execute o SQL das 3 etapas no Supabase para ver as contas registradas.</div>`;
       return;
     }
     box.innerHTML = "";
     const filtered = (data || []).filter((u) => (u.email || "").toLowerCase() !== ADMIN_EMAIL);
+    const pendingCount = filtered.filter((u) => u.status === "pending").length;
+    updatePendingBadges(pendingCount);
+
     if (!filtered.length) {
-      box.innerHTML = `<div class="muted-small">Nenhum outro usuário registrado ainda.</div>`;
+      box.innerHTML = `<div class="helper-text">Nenhuma outra conta criada ainda.</div>`;
       return;
     }
-    const labelMap = { pending: "Não verificado", approved: "Aprovado", blocked: "Bloqueado" };
+    const labelMap = { pending: "Pendente", approved: "Aprovado", blocked: "Bloqueado" };
     filtered.forEach((u) => {
       const row = document.createElement("div");
       row.className = "user-row";
@@ -728,7 +819,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       if (u.status !== "approved") {
         const bOk = document.createElement("button");
         bOk.type = "button";
-        bOk.className = "pill-btn";
+        bOk.className = "ghost-btn";
         bOk.textContent = "Aprovar";
         bOk.onclick = () => setUserStatus(u.user_id, "approved");
         acts.appendChild(bOk);
@@ -736,14 +827,14 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       if (u.status !== "blocked") {
         const bBlk = document.createElement("button");
         bBlk.type = "button";
-        bBlk.className = "pill-btn red";
+        bBlk.className = "ghost-btn danger";
         bBlk.textContent = "Bloquear";
         bBlk.onclick = () => setUserStatus(u.user_id, "blocked");
         acts.appendChild(bBlk);
       }
       const bDel = document.createElement("button");
       bDel.type = "button";
-      bDel.className = "pill-btn";
+      bDel.className = "ghost-btn";
       bDel.textContent = "Remover";
       bDel.onclick = async () => {
         const { error: de } = await sb.from("access_requests").delete().eq("user_id", u.user_id);
@@ -766,26 +857,30 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       toast("Erro: " + error.message);
       return;
     }
-    toast(status === "approved" ? "Usuário aprovado!" : "Usuário bloqueado.");
+    toast(status === "approved" ? "Usuário aprovado." : "Usuário bloqueado.");
     loadUsers();
   }
 
-  // ---------------- BUTTON BINDINGS ----------------
+  // ---------------- EVENTS ----------------
   $("btnText").onclick = () => switchMode("text");
   $("btnImage").onclick = () => switchMode("image");
   $("btnStopAi").onclick = async () => {
-    try { await api("/api/ai/stop", { method: "POST" }); toast("IAs paradas."); poll(); }
-    catch (e) { toast(e.message); }
+    try {
+      await api("/api/ai/stop", { method: "POST" });
+      setModeTabs("");
+      toast("Modelo parado.");
+      poll();
+    } catch (e) { toast(e.message); }
   };
   $("btnRefreshFrame").onclick = () => updateFrame(activeMode, true);
 
   $("btnPersona").onclick = () => {
     selectedPersonaId = "";
-    $("personaDrawer").classList.remove("hidden");
+    openModal("personaDrawer");
     loadPersonas();
   };
-  $("btnClosePersona").onclick = () => $("personaDrawer").classList.add("hidden");
-  $("personaDrawer").onclick = (e) => { if (e.target === $("personaDrawer")) $("personaDrawer").classList.add("hidden"); };
+  $("btnClosePersona").onclick = () => closeModal("personaDrawer");
+  $("personaDrawer").onclick = (e) => { if (e.target === $("personaDrawer")) closeModal("personaDrawer"); };
   $("btnNewPersona").onclick = () => {
     $("personaIdInput").value = "";
     $("personaContentInput").value = "";
@@ -795,10 +890,10 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     const id = $("personaIdInput").value.trim();
     const content = $("personaContentInput").value.trim();
     if (!id) { toast("Preencha o identificador."); return; }
-    if (id.toLowerCase() !== "nenhum" && !content) { toast("Preencha as instruções (ou use o preset 'nenhum')."); return; }
+    if (id.toLowerCase() !== "nenhum" && !content) { toast("Escreva as instruções ou use o preset nenhum."); return; }
     try {
       await api("/api/prompts/save", { method: "POST", body: { id, content, activate: true } });
-      toast("Preset salvo e ativado!");
+      toast("Preset salvo e ativado.");
       selectedPersonaId = id;
       loadPersonas();
     } catch (e) { toast(e.message); }
@@ -815,16 +910,40 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   };
 
   $("btnPanel").onclick = () => {
-    $("drawer").classList.remove("hidden");
+    openModal("drawer");
     if (userTier === "admin") {
+      selectMenuTab(activeMenuTab);
       if (activeBase) loadApps();
       loadUsers();
+    } else {
+      selectMenuTab("conn");
     }
   };
-  $("btnCloseDrawer").onclick = () => $("drawer").classList.add("hidden");
-  $("drawer").onclick = (e) => { if (e.target === $("drawer")) $("drawer").classList.add("hidden"); };
+  $("btnCloseDrawer").onclick = () => closeModal("drawer");
+  $("drawer").onclick = (e) => { if (e.target === $("drawer")) closeModal("drawer"); };
 
-  $("actLock").onclick = async () => { try { await api("/api/pc/lock", { method: "POST" }); toast("PC bloqueado!"); } catch (e) { toast(e.message); } };
+  // Menu tab clicks + keyboard navigation
+  document.querySelectorAll(".modal-tab").forEach((btn) => {
+    btn.onclick = () => selectMenuTab(btn.dataset.tab);
+    btn.onkeydown = (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const visible = [...document.querySelectorAll(".modal-tab")].filter((el) => el.offsetParent !== null);
+      const idx = visible.indexOf(btn);
+      if (idx < 0) return;
+      const next = visible[(idx + (e.key === "ArrowRight" ? 1 : visible.length - 1)) % visible.length];
+      next.focus();
+      selectMenuTab(next.dataset.tab);
+    };
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("drawer").classList.contains("hidden")) closeModal("drawer");
+      if (!$("personaDrawer").classList.contains("hidden")) closeModal("personaDrawer");
+    }
+  });
+
+  $("actLock").onclick = async () => { try { await api("/api/pc/lock", { method: "POST" }); toast("PC bloqueado."); } catch (e) { toast(e.message); } };
   $("btnRefreshApps").onclick = loadApps;
   $("btnRefreshUsers").onclick = loadUsers;
   $("actCleanAll").onclick = async () => {
@@ -832,7 +951,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       const r = await api("/api/pc/clean", { method: "POST", body: { all_heavy: true } });
       const cm = $("cleanMsg");
       cm.classList.remove("hidden");
-      cm.textContent = `Liberados ${r.freed_mb.toFixed(0)} MB (livre agora: ${r.ram_free_gb} GB).`;
+      cm.textContent = `${r.freed_mb.toFixed(0)} MB liberados (${r.ram_free_gb} GB livres).`;
       loadApps();
       poll();
     } catch (e) { toast(e.message); }
@@ -877,15 +996,15 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     const { error } = await sb.from("hub_config").upsert(row, { onConflict: "user_id" });
     if (error) { toast("Erro ao salvar: " + error.message); return; }
     hubCfg = row;
-    toast("Configuração salva na sua conta!");
-    $("drawer").classList.add("hidden");
+    toast("Configuração salva.");
+    closeModal("drawer");
     connectToPc(false);
   };
 
   $("btnCopyFriendSql").onclick = async () => {
     try {
       await navigator.clipboard.writeText(TIER_SQL);
-      toast("SQL das 3 etapas copiado! Cole no SQL Editor do Supabase.");
+      toast("SQL copiado.");
     } catch {
       prompt("Copie o SQL abaixo:", TIER_SQL);
     }
@@ -894,7 +1013,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   // ---------------- BOOT ----------------
   async function onSignedIn(user) {
     currentUser = user;
-    $("accountEmail").textContent = "Logado como: " + (user.email || user.id);
+    $("accountEmail").textContent = user.email || user.id;
     $("authView").classList.add("hidden");
     $("appView").classList.remove("hidden");
     await refreshConfigAndConnect(false);
