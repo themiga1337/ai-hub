@@ -94,7 +94,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     link: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
     alert: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>',
     loader: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
-    check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -102,7 +102,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 
-  function toast(msg, ms = 2600) {
+  function toast(msg, ms = 2500) {
     const el = $("toast");
     el.textContent = msg;
     el.classList.remove("hidden");
@@ -133,7 +133,9 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   let hubCfg = null;
   let activeBase = "";
   let activeRouteLabel = "Desconectado";
-  let activeMode = "text";
+  let activeMode = "none";       // "none" | "text" | "image" | "image_fast"
+  let lastImageMode = "image";   // remembers last profile inside Imagem tab
+  let userViewingHub = false;    // user clicked AI Hub logo to view central hub
   let pollTimer = null;
   let wakeTimer = null;
   let loadedPrompts = [];
@@ -178,7 +180,6 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       t.classList.toggle("active", active);
       t.setAttribute("aria-selected", active ? "true" : "false");
       p.classList.toggle("hidden", !active);
-      p.classList.toggle("active", active);
     });
     if (target === "pc" && userTier === "admin" && activeBase) loadApps();
     if (target === "users" && userTier === "admin") loadUsers();
@@ -228,6 +229,41 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     el.setAttribute("aria-hidden", "false");
   }
 
+  // ---------------- VIEW STATE (HUB vs TEXT vs IMAGE) ----------------
+  function setModeTabs(mode) {
+    const isText = mode === "text";
+    const isImg = mode === "image" || mode === "image_fast";
+    $("btnText").classList.toggle("active", isText);
+    $("btnText").setAttribute("aria-selected", isText ? "true" : "false");
+    $("btnImage").classList.toggle("active", isImg);
+    $("btnImage").setAttribute("aria-selected", isImg ? "true" : "false");
+
+    // Image sub-bar shown only when inside Imagem tab
+    $("imageSubbar").classList.toggle("hidden", !isImg);
+    if (isImg) {
+      lastImageMode = mode;
+      const isFast = mode === "image_fast";
+      $("btnImgQuality").classList.toggle("active", !isFast);
+      $("btnImgQuality").setAttribute("aria-selected", !isFast ? "true" : "false");
+      $("btnImgFast").classList.toggle("active", isFast);
+      $("btnImgFast").setAttribute("aria-selected", isFast ? "true" : "false");
+      $("imageModelHint").textContent = isFast ? "Qwen-Image-2.1 Lightning" : "Qwen-Image-2.1 Turbo";
+    }
+  }
+
+  function showHubHome() {
+    $("hubHome").classList.remove("hidden");
+    $("imageSubbar").classList.add("hidden");
+    $("btnText").classList.remove("active");
+    $("btnText").setAttribute("aria-selected", "false");
+    $("btnImage").classList.remove("active");
+    $("btnImage").setAttribute("aria-selected", "false");
+  }
+
+  function hideHubHome() {
+    $("hubHome").classList.add("hidden");
+  }
+
   // ---------------- AUTH ----------------
   $("tabLogin").onclick = () => {
     authMode = "login";
@@ -262,11 +298,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       if (authMode === "signup") {
         const { data, error } = await sb.auth.signUp({ email, password });
         if (error) throw error;
-        if (data.session) {
-          await onSignedIn(data.session.user);
-        } else {
-          showAuthMsg("Conta criada. Confirme seu e-mail e aguarde a aprovação do administrador.", true);
-        }
+        if (data.session) await onSignedIn(data.session.user);
+        else showAuthMsg("Conta criada. Confirme seu e-mail e aguarde a aprovação do administrador.", true);
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -306,6 +339,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     currentUser = null;
     hubCfg = null;
     activeBase = "";
+    activeMode = "none";
     lastFrameUrl = "";
     updatePendingBadges(0);
     $("aiFrame").src = "about:blank";
@@ -319,6 +353,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
   // ---------------- TIER RESOLUTION & CONFIG ----------------
   function showOverlay(iconKey, title, desc, actions = []) {
+    $("hubHome").classList.add("hidden");
     $("statusIcon").innerHTML = ICONS[iconKey] || ICONS.power;
     $("statusTitle").textContent = title;
     $("statusDesc").textContent = desc;
@@ -494,7 +529,11 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         setRouteStatus("Conectado via " + c.label, true);
         hideOverlay();
         await poll();
-        updateFrame(activeMode, true);
+        if (activeMode === "none") showHubHome();
+        else {
+          hideHubHome();
+          updateFrame(activeMode, true);
+        }
         startPolling();
         if (userTier === "admin") loadUsers();
         return;
@@ -585,12 +624,8 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
       tries += 1;
       try {
         let fresh = null;
-        if (userTier === "admin") {
-          fresh = await loadAdminConfig();
-        } else {
-          const res = await resolveGuestTierAndConfig();
-          fresh = res.cfg;
-        }
+        if (userTier === "admin") fresh = await loadAdminConfig();
+        else fresh = (await resolveGuestTierAndConfig()).cfg;
         if (fresh) {
           hubCfg = fresh;
           if (userTier === "admin") fillConfigForm(hubCfg);
@@ -601,7 +636,11 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
             setRouteStatus("Conectado via Cloudflare HTTPS", true);
             hideOverlay();
             await poll();
-            updateFrame(activeMode, true);
+            if (activeMode === "none") showHubHome();
+            else {
+              hideHubHome();
+              updateFrame(activeMode, true);
+            }
             startPolling();
             toast("PC online.");
             return;
@@ -648,18 +687,6 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     return "";
   }
 
-  function setModeTabs(mode) {
-    const isText = mode === "text";
-    const isImg = mode === "image";
-    const isFast = mode === "image_fast";
-    $("btnText").classList.toggle("active", isText);
-    $("btnText").setAttribute("aria-selected", isText ? "true" : "false");
-    $("btnImage").classList.toggle("active", isImg);
-    $("btnImage").setAttribute("aria-selected", isImg ? "true" : "false");
-    $("btnImageFast").classList.toggle("active", isFast);
-    $("btnImageFast").setAttribute("aria-selected", isFast ? "true" : "false");
-  }
-
   function updateFrame(mode, force = false) {
     activeMode = mode;
     setModeTabs(mode);
@@ -674,9 +701,17 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   async function switchMode(mode) {
     if (userTier === "pending" || userTier === "blocked") return;
     try {
+      userViewingHub = false;
+      hideHubHome();
       await api("/api/ai/start", { method: "POST", body: { mode } });
       updateFrame(mode, true);
-      toast(mode === "text" ? "Iniciando Texto." : mode === "image_fast" ? "Iniciando edição rápida (4 steps)." : "Iniciando Imagem (8 steps).");
+      toast(
+        mode === "text"
+          ? "Iniciando Texto."
+          : mode === "image_fast"
+            ? "Iniciando edição rápida (4 steps)."
+            : "Iniciando Imagem (8 steps)."
+      );
       poll();
     } catch (e) {
       toast(e.message);
@@ -697,17 +732,32 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
         if (s.tunnels.image_url) hubCfg.image_url = s.tunnels.image_url;
         if (s.tunnels.hub_url) hubCfg.hub_url = s.tunnels.hub_url;
       }
+      const mode = s.ai.mode || "none";
+      activeMode = mode;
+      const isRunning = mode !== "none" && s.ai.status !== "stopped";
       $("dot").className = "status-dot " + (s.ai.status === "loading" ? "load" : "ok");
       $("dot").title = s.ai.status === "loading" ? "Carregando modelo" : "Online";
-      if (s.ai.mode === "text" || s.ai.mode === "image" || s.ai.mode === "image_fast") setModeTabs(s.ai.mode);
+      $("btnStopAi").classList.toggle("hidden", !isRunning || userTier !== "admin");
+
+      if (!isRunning || userViewingHub) {
+        showHubHome();
+      } else {
+        hideHubHome();
+        setModeTabs(mode);
+      }
 
       const g = s.gpu;
       if (userTier === "admin") {
         $("stats").textContent = g
           ? `VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  RAM ${s.ram.used_gb.toFixed(1)} GB`
           : `RAM ${s.ram.used_gb.toFixed(1)} GB`;
+        $("hubStatusLine").textContent = g
+          ? `Online via ${activeRouteLabel}  |  VRAM ${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB  |  ${g.temp_c} °C`
+          : `Online via ${activeRouteLabel}  |  RAM ${s.ram.used_gb.toFixed(1)}/${s.ram.total_gb.toFixed(0)} GB`;
       } else {
-        $("stats").textContent = s.ai.mode === "none" ? "Pronto" : s.ai.mode === "text" ? "Texto ativo" : s.ai.mode === "image_fast" ? "Edição rápida" : "Imagem ativa";
+        const label = mode === "none" ? "Nenhum modelo ativo" : mode === "text" ? "Texto ativo" : mode === "image_fast" ? "Edição rápida" : "Imagem ativa";
+        $("stats").textContent = label;
+        $("hubStatusLine").textContent = `Conectado  |  ${label}`;
       }
 
       $("metricVram").textContent = g ? `${(g.vram_used_mb / 1024).toFixed(1)}/${(g.vram_total_mb / 1024).toFixed(0)} GB` : "--";
@@ -866,18 +916,44 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   }
 
   // ---------------- EVENTS ----------------
+  $("btnHome").onclick = () => {
+    userViewingHub = true;
+    showHubHome();
+  };
   $("btnText").onclick = () => switchMode("text");
-  $("btnImage").onclick = () => switchMode("image");
-  $("btnImageFast").onclick = () => switchMode("image_fast");
+  $("btnImage").onclick = () => switchMode(lastImageMode);
+  $("btnImgQuality").onclick = () => switchMode("image");
+  $("btnImgFast").onclick = () => switchMode("image_fast");
+
+  $("hubStartText").onclick = () => switchMode("text");
+  $("hubStartImage").onclick = () => switchMode("image");
+  $("hubStartFast").onclick = () => switchMode("image_fast");
+  $("hubOpenMenu").onclick = () => {
+    openModal("drawer");
+    if (userTier === "admin") {
+      selectMenuTab(activeMenuTab);
+      if (activeBase) loadApps();
+      loadUsers();
+    }
+  };
+
   $("btnStopAi").onclick = async () => {
     try {
       await api("/api/ai/stop", { method: "POST" });
-      setModeTabs("");
+      activeMode = "none";
+      userViewingHub = false;
+      lastFrameUrl = "";
+      $("aiFrame").src = "about:blank";
+      showHubHome();
       toast("Modelo parado.");
       poll();
     } catch (e) { toast(e.message); }
   };
-  $("btnRefreshFrame").onclick = () => updateFrame(activeMode, true);
+
+  $("btnRefreshFrame").onclick = () => {
+    if (activeMode === "none" || userViewingHub) poll();
+    else updateFrame(activeMode, true);
+  };
 
   $("btnPersona").onclick = () => {
     selectedPersonaId = "";
@@ -927,7 +1003,6 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
   $("btnCloseDrawer").onclick = () => closeModal("drawer");
   $("drawer").onclick = (e) => { if (e.target === $("drawer")) closeModal("drawer"); };
 
-  // Menu tab clicks + keyboard navigation
   document.querySelectorAll(".modal-tab").forEach((btn) => {
     btn.onclick = () => selectMenuTab(btn.dataset.tab);
     btn.onkeydown = (e) => {
@@ -968,7 +1043,7 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
     else toast("Link de Texto indisponível.");
   };
   $("openImgTab").onclick = () => {
-    const u = viewUrl("image");
+    const u = viewUrl(lastImageMode);
     if (u) window.open(u, "_blank", "noopener");
     else toast("Link de Imagem indisponível.");
   };
@@ -1026,8 +1101,6 @@ create policy "hub_guest_config_delete_admin" on public.hub_guest_config for del
 
   (async () => {
     const { data } = await sb.auth.getSession();
-    if (data?.session?.user) {
-      await onSignedIn(data.session.user);
-    }
+    if (data?.session?.user) await onSignedIn(data.session.user);
   })();
 })();
